@@ -1,10 +1,9 @@
 .DS_Store
-__pycache__/
-*.py[cod]
-.venv/
-.coverage
-.pytest_cache/
-.ruff_cache/
+node_modules/
+/dist/
+/coverage/
+*.tgz
+*.tsbuildinfo
 .env
 .env.*
 /.agents/
@@ -14,3 +13,8 @@ __pycache__/
 /projects.json
 /overrides.json
 /mcp.json
+
+# Existing installations may still have a local environment from before the migration.
+/.venv/
+__pycache__/
+*.pyc

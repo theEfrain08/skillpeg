@@ -1,0 +1,33 @@
+{
+  "name": "skillpeg",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Install once. Link anywhere. Share skills across Codex and Antigravity projects.",
+  "license": "MIT",
+  "repository": "github:theEfrain08/skillpeg",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "bin": {
+    "skillpeg": "bin/skillpeg.mjs"
+  },
+  "files": [
+    "bin/skillpeg.mjs"
+  ],
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --platform=node --main-fields=module,main --target=node22 --format=cjs --outfile=dist/skillpeg.cjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && npm run typecheck && node --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "commander": "15.1.0",
+    "esbuild": "0.28.2",
+    "jsonc-parser": "3.3.1",
+    "string-width": "8.3.0",
+    "toml-eslint-parser": "1.0.3",
+    "typescript": "7.1.2",
+    "yaml": "2.9.1"
+  }
+}
