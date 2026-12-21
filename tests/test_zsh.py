@@ -35,6 +35,8 @@ zpty -r tab
 class ZshCompletionTests(unittest.TestCase):
     def test_tab(self):
         cases = {
+            "oms sel": "oms self-update",
+            "oms self-update --ap": "oms self-update --apply",
             "oms upd": "oms update",
             "oms ls --pr": "oms ls --project",
             "oms i --lib": "oms i --library",

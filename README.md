@@ -25,32 +25,21 @@ For example, if you already linked a project through the desktop workflow, launc
 
 Discovery references: [Codex skills](https://learn.chatgpt.com/docs/build-skills), [Codex project configuration](https://learn.chatgpt.com/docs/config-file/config-basic), [Antigravity discovery](https://antigravity.google/docs/customization-discovery/), and [Antigravity MCP](https://antigravity.google/docs/mcp/?tab=cli).
 
-## Installation
+## Install or update
 
-Use macOS or Linux with Git, Python 3.9 or later, and [uv](https://docs.astral.sh/uv/). Zsh name completion also requires `jq`. Choose a permanent location for the checkout, then preview the installation.
-
-```sh
-git clone https://github.com/theEfrain08/oh-my-skills.git
-cd oh-my-skills
-python3 install.py
-```
-
-Review the paths in the preview, then apply the installation. If you use Oh My Zsh, add `--zsh` to both invocations of `install.py`.
+Run the same command from any directory on macOS or Linux. You need Git and [uv](https://docs.astral.sh/uv/). The [bootstrap script](bootstrap.py) requires Python 3.9 or later and lets uv select the interpreter.
 
 ```sh
-python3 install.py --apply
-export PATH="$HOME/.local/bin:$PATH"
-oms list
+uv run https://raw.githubusercontent.com/theEfrain08/oh-my-skills/main/bootstrap.py --apply
 ```
 
-If a new terminal cannot find `oms`, add the `export` line to your shell startup file. For plain Zsh, add `fpath=("$HOME/.agents/skills/oh-my-skills/completions" $fpath)` before `compinit`.
+This runs the installer from this repository's `main` branch. Omit `--apply` to preview the checkout path and upstream commit. Add `--zsh` for Oh My Zsh completions. Name completion requires `jq`.
 
-The preview writes nothing. With `--apply`, the installer checks for conflicts and runs `uv sync --locked` to install the manager and its locked dependencies in the checkout's `.venv/`. It verifies that the command runs before creating these symlinks and initializing any missing `skills.json` and `overrides.json` files.
+- **First install.** The script clones into `~/.local/share/oh-my-skills`. Use `--dir PATH` to choose another permanent location, including an existing checkout.
+- **Later runs.** The script follows `~/.agents/skills/oh-my-skills` to reuse the installed checkout. It only fast-forwards a clean `main` from this repository and stops on conflicting local work. It also repairs missing command links and environments when the checkout is current.
+- **Every install.** The local installer runs `uv sync --locked`, checks the CLI, and links `~/.local/bin/oms` to the checkout's `.venv/bin/oms`. It preserves existing settings, initializes missing `skills.json` and `overrides.json`, and leaves unrelated files and links alone.
 
-- `~/.agents/skills/oh-my-skills` points to the checkout.
-- `~/.local/bin/oms` points to `.venv/bin/oms` in the checkout. Run it from any project without activating the environment.
-
-Keep the checkout in place. Reinstalling preserves your settings and stops on unrelated files or links at the same paths.
+Verify with `oms list`. If your shell cannot find `oms`, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile. For plain Zsh, set `fpath=("$HOME/.agents/skills/oh-my-skills/completions" $fpath)` before `compinit`.
 
 ## Try it in a project
 
@@ -98,17 +87,17 @@ The repository contains the manager, its instructions, completions, and tests. C
 
 Project files under `.agents/skills/`, along with `.agents/skills.json`, `.agents/mcp_config.json`, and `.codex/config.toml`, may contain local paths or server URLs. Configure ignore rules in each project as appropriate. `oms` leaves Git ignore settings alone.
 
-**Migrating an older installation?** If your `oms` symlink points to `scripts/manage.py`, run `python3 install.py` and then `python3 install.py --apply` after pulling, before the first `oms list`. The installer upgrades that link. Once `oms list` and `oms mcp list` work, you can remove `~/.agents/.oh-my-skills/` after checking it contains only the old dependencies. The installer leaves that directory alone.
-
-`oms up --all` updates managed skills only. To update the manager, run these commands from the checkout. The editable installation picks up source edits immediately.
+Once installed, you can also update the manager from any project with the shorter command below. Omit `--apply` for a preview. Use `oms up --all` separately to update managed skills.
 
 ```sh
-git pull --ff-only
-uv sync --locked
-oms list
+oms self-update --apply
 ```
 
+For older installations that still point to `scripts/manage.py`, run the one-command installer above to migrate the command link. After verifying `oms list` and `oms mcp list`, you can remove `~/.agents/.oh-my-skills/` if it contains only the old dependencies.
+
 ## Development and testing
+
+To use a local checkout without fetching from GitHub, run `python3 install.py` there to preview and `python3 install.py --apply` to install. The editable installation picks up source changes immediately. Run `uv sync --locked` after dependency changes.
 
 `pyproject.toml` declares dependencies and the `oms` entry point. Commit `uv.lock` alongside dependency changes. The CLI lives in `src/oh_my_skills/manage.py`, skill metadata in `agents/openai.yaml`, and Zsh completions in `completions/_oms`. Run the suite from the checkout without installing global links.
 

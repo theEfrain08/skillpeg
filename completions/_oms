@@ -18,7 +18,7 @@ if (( CURRENT == 2 )); then
     'list:List local skills' 'links:Check project links' 'link:Link on-demand skills'
     'unlink:Unlink project skills' 'scope:Change scope (global or on-demand)' 'mcp:Manage project MCP servers'
     'check:Check for updates' 'install:Install from GitHub' 'update:Update one skill or all skills'
-    'remove:Uninstall a skill'
+    'self-update:Update Oh My Skills' 'remove:Uninstall a skill'
     'overrides:Show overrides' 'override:Edit overrides'
   )
 elif [[ $action == mcp ]] && (( CURRENT == 3 )); then
@@ -39,6 +39,7 @@ else
     action=${shortcuts[$action]:-$action}
   fi
   case $action in
+    self-update) specs+=("$apply") ;;
     list) specs+=("$project") ;;
     links) specs+=("$project" '1:on-demand skill:->library') ;;
     link|unlink)

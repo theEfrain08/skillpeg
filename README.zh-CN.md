@@ -25,32 +25,21 @@ Oh My Skills（`oms`）是一个面向 Codex 和 Antigravity 桌面端的个人�
 
 官方说明：[Codex Skills](https://learn.chatgpt.com/docs/build-skills)、[Codex 项目配置](https://learn.chatgpt.com/docs/config-file/config-basic)、[Antigravity 发现规则](https://antigravity.google/docs/customization-discovery/)和 [Antigravity MCP](https://antigravity.google/docs/mcp/?tab=cli)。
 
-## 安装
+## 安装或更新
 
-适用于 macOS 和 Linux。需要 Git、Python 3.9 或更高版本以及 [uv](https://docs.astral.sh/uv/)。Zsh 名称补全另需 `jq`。在准备长期保留仓库的位置运行以下命令，先预览安装计划。
-
-```sh
-git clone https://github.com/theEfrain08/oh-my-skills.git
-cd oh-my-skills
-python3 install.py
-```
-
-检查预览中的路径。确认后执行以下命令，使用 Oh My Zsh 时可在预览和应用两步都加上 `--zsh`。
+在 macOS 或 Linux 上，首次安装和后续更新都可以在任意目录运行同一条命令。需要 Git 和 [uv](https://docs.astral.sh/uv/)。[引导脚本](bootstrap.py) 由 uv 选择 Python 3.9 或更高版本运行。
 
 ```sh
-python3 install.py --apply
-export PATH="$HOME/.local/bin:$PATH"
-oms list
+uv run https://raw.githubusercontent.com/theEfrain08/oh-my-skills/main/bootstrap.py --apply
 ```
 
-如果新终端找不到 `oms`，把上面的 `export` 加到 shell 启动文件。普通 Zsh 可在运行 `compinit` 前添加 `fpath=("$HOME/.agents/skills/oh-my-skills/completions" $fpath)`。
+这条命令会运行本仓库 `main` 分支上的安装脚本。去掉 `--apply` 可以预览仓库路径和上游提交。如需 Oh My Zsh 补全，在命令末尾加上 `--zsh`。名称补全需要 `jq`。
 
-预览不会写入文件。加上 `--apply` 后，安装脚本会先检查路径冲突，再运行 `uv sync --locked`，在仓库的 `.venv/` 中安装管理器和锁定版本的依赖。验证命令可运行后，脚本会创建以下软链接，并且只初始化缺失的 `skills.json` 和 `overrides.json`。
+- **首次安装**　默认克隆到 `~/.local/share/oh-my-skills`。可用 `--dir PATH` 指定其他长期保留的位置，也可以指定已有仓库。
+- **后续更新**　通过 `~/.agents/skills/oh-my-skills` 软链接复用已安装的仓库。脚本只会快进更新来源匹配且工作区干净的 `main` 分支，遇到本地改动会停止。即使代码已是最新版本，也能补回缺失的命令链接和虚拟环境。
+- **每次安装**　本地安装脚本会运行 `uv sync --locked`，验证 CLI 后将 `~/.local/bin/oms` 链接到仓库的 `.venv/bin/oms`。它保留已有配置，只初始化缺失的 `skills.json` 和 `overrides.json`，遇到无关的同名文件或链接会停止。
 
-- `~/.agents/skills/oh-my-skills` 指向本地仓库。
-- `~/.local/bin/oms` 指向仓库的 `.venv/bin/oms`。可以在任何项目里直接运行，无需激活虚拟环境。
-
-请保留本地仓库。重复安装会保留个人设置，遇到无关的同名文件或链接会停止。
+运行 `oms list` 核对结果。如果终端找不到 `oms`，请将 `export PATH="$HOME/.local/bin:$PATH"` 加入 shell 启动文件。普通 Zsh 可在运行 `compinit` 前添加 `fpath=("$HOME/.agents/skills/oh-my-skills/completions" $fpath)`。
 
 ## 从一个项目开始
 
@@ -98,17 +87,17 @@ Antigravity 需要在桌面应用中预先添加相同的项目根目录。匹�
 
 项目中的 `.agents/skills/`、`.agents/skills.json`、`.agents/mcp_config.json` 和 `.codex/config.toml` 可能包含本机路径或服务地址。请按项目需要配置忽略规则，`oms` 不修改项目的 Git 忽略设置。
 
-**从旧版迁移**　如果原来的 `oms` 链接指向 `scripts/manage.py`，拉取代码后在首次运行 `oms list` 前依次执行 `python3 install.py` 和 `python3 install.py --apply`。安装脚本会升级旧链接。验证 `oms list` 和 `oms mcp list` 正常后，确认 `~/.agents/.oh-my-skills/` 只含旧版依赖即可删除该目录。安装脚本不会自动删除它。
-
-`oms up --all` 只更新受管技能。更新管理器时，在仓库根目录运行以下命令。项目以可编辑模式安装，修改源码会直接生效。
+安装完成后，也可以在任意项目中用下面的短命令更新管理器，去掉 `--apply` 即可预览。更新受管技能仍使用 `oms up --all`。
 
 ```sh
-git pull --ff-only
-uv sync --locked
-oms list
+oms self-update --apply
 ```
 
+如果旧版命令仍指向 `scripts/manage.py`，运行上方的一键安装命令即可迁移命令链接。验证 `oms list` 和 `oms mcp list` 正常后，确认 `~/.agents/.oh-my-skills/` 只含旧版依赖即可删除该目录。
+
 ## 开发与测试
+
+要直接使用本地源码且不从 GitHub 拉取更新，可在仓库里运行 `python3 install.py` 预览，再运行 `python3 install.py --apply` 安装。项目以可编辑模式安装，修改源码会直接生效。依赖有变化时运行 `uv sync --locked`。
 
 `pyproject.toml` 声明依赖和 `oms` 命令入口，`uv.lock` 固定解析结果。变更依赖时请一并提交锁文件。CLI 源码位于 `src/oh_my_skills/manage.py`，`agents/openai.yaml` 定义 Skill 显示信息，`completions/_oms` 提供 Zsh 补全。在仓库根目录运行以下命令即可测试，无需先安装全局链接。
 

@@ -606,6 +606,8 @@ def add_command(group, name, **kwargs):
 def parse():
     parser = argparse.ArgumentParser(prog="oms", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    manager = add_command(commands, "self-update", help="Update Oh My Skills itself (preview by default)")
+    manager.add_argument("--apply", action="store_true", help="Fast-forward main and sync the environment")
     listing = add_command(commands, "list", help="List local skills, verify files, and show scope, trigger policy, and links")
     listing.add_argument(
         "--project", nargs="?", const=".", metavar="PATH", help="Show the specified project or the current one"
@@ -785,6 +787,12 @@ def run(args, work):
 
 def main():
     args = parse()
+    if args.command == "self-update":
+        repo = Path(__file__).resolve().parents[2]
+        cmd = [sys.executable, repo / "bootstrap.py", "--dir", repo]
+        if args.apply:
+            cmd.append("--apply")
+        return subprocess.run(cmd).returncode
     for folder in SCOPES.values():
         require(not folder.is_symlink(), f"Unsafe directory path: {folder}")
     fd = os.open(ROOT, os.O_RDONLY)

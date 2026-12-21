@@ -157,8 +157,12 @@ Review local differences before proceeding. Investigate renamed or missing upstr
 
 The manager lives in its own Git checkout. See [README.md](README.md) for installation and updates. `~/.agents/skills/oh-my-skills` links to the checkout. Personal data stays under `~/.agents/`. The command `~/.local/bin/oms` links to the checkout’s `.venv/bin/oms`. It runs without activating the environment and preserves the current project directory.
 
+To install the manager or repair a missing command, preview with `uv run https://raw.githubusercontent.com/theEfrain08/oh-my-skills/main/bootstrap.py`. This executes the script from the project's main branch. Review the destination and upstream revision. For a requested installation, repeat with `--apply`. Use `--dir PATH` for a custom checkout and `--zsh` for Oh My Zsh completions.
+
+For a requested manager update, preview with `oms self-update`, then run `oms self-update --apply`. This reuses the manager checkout and only fast-forwards a clean main branch. Preserve local edits and report conflicts. Verify with `oms list`. The command `oms update --all` updates managed skills separately.
+
 Zsh completes commands, options, and arguments. Press Tab after `oms mcp ` for subcommands, `oms update ` for managed names, or `oms link ` for on-demand names. Multi-select excludes names already entered. `--project` completes directories.
 
 Oh My Zsh loads `completions/_oms` through `~/.oh-my-zsh/custom/completions/_oms`. Name completion reads local registries with `jq` offline. In an existing Zsh session after first setup, run `autoload -Uz _oms && compdef _oms oms`.
 
-The project declares its CLI and dependencies in `pyproject.toml` and locks versions in `uv.lock`. To restore the environment, run `uv sync --locked` from the checkout. To install or migrate the command symlink, preview `python3 install.py` and apply with `python3 install.py --apply`. Include `--zsh` in both commands for Oh My Zsh. Run `uv run --locked python -B -m unittest discover -s tests` from the checkout for isolated tests.
+The project declares its CLI and dependencies in `pyproject.toml` and locks versions in `uv.lock`. To restore the environment, run `uv sync --locked` from the checkout. For a local install without a Git fetch, preview `python3 install.py` and apply with `python3 install.py --apply`. Include `--zsh` in both commands for Oh My Zsh. Run `uv run --locked python -B -m unittest discover -s tests` from the checkout for isolated tests.

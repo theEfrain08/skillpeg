@@ -11,7 +11,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 
 
-class InstallTests(unittest.TestCase):
+class InstallFixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -23,7 +23,8 @@ class InstallTests(unittest.TestCase):
         self.oms = self.home / ".local/bin/oms"
         self.completion = self.home / ".oh-my-zsh/custom/completions/_oms"
         self.repo.mkdir()
-        for name in ("pyproject.toml", "uv.lock", "README.md", "SKILL.md", "install.py"):
+        for name in ("pyproject.toml", "uv.lock", "README.md", "SKILL.md", "install.py",
+                     "bootstrap.py", ".gitignore"):
             shutil.copyfile(REPO / name, self.repo / name)
         for name in ("src", "completions"):
             shutil.copytree(REPO / name, self.repo / name, ignore=shutil.ignore_patterns("__pycache__"))
@@ -41,6 +42,8 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, int(fail), result.stderr)
         return result.stdout
 
+
+class InstallTests(InstallFixture):
     def test_preview_install_repeat_and_completion(self):
         self.install("--zsh")
         self.assertEqual(list(self.home.iterdir()), [])
