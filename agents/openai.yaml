@@ -1,0 +1,3 @@
+interface:
+  display_name: "Oh My Skills"
+  short_description: "管理全局与按需 Skills、项目关联、个人配置和项目 MCP"
