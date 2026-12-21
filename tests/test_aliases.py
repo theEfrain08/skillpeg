@@ -1,4 +1,4 @@
-"""验证缩写与完整命令共用参数、预览和执行逻辑。"""
+"""Verify aliases share arguments, previews, and behavior with full commands."""
 
 import tempfile
 from pathlib import Path
@@ -11,8 +11,8 @@ class AliasTests(SkillFixture):
         self.assertEqual(self.cli("ls"), self.cli("list"))
         self.assertEqual(self.cli("chk"), self.cli("check"))
         before = self.registry.read_bytes()
-        self.assertIn("待更新 1 个", self.cli("up", "--all"))
-        self.assertIn("将卸载", self.cli("rm", "demo"))
+        self.assertIn("Pending: 1", self.cli("up", "--all"))
+        self.assertIn("Would uninstall", self.cli("rm", "demo"))
         self.assertEqual(self.registry.read_bytes(), before)
         self.cli("up", "demo", "--apply", self.second)
         self.assertTrue(self.yaml.is_file())

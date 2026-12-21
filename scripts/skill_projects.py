@@ -1,4 +1,4 @@
-"""本地技能库的项目关联、状态查询和 MCP 登记。"""
+"""Project links, status checks, and MCP records for the local skill library."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class Registry:
 
 def load(raw=None):
     items = json.loads(raw, object_pairs_hook=unique_keys) if raw is not None else {}
-    error = "projects.json 登记格式无效。"
+    error = "Invalid registry format in projects.json."
     require(isinstance(items, dict), error)
     identities = items.pop(WORKSPACES, [])
     require(manifest.strings(identities), error)
@@ -54,7 +54,7 @@ def load(raw=None):
             error,
         )
         manifest.validate(entry)
-        # 旧版由某个根目录持有 ID。读取时合并，下次实际变更时再迁移。
+        # Older records kept IDs under individual roots. Merge on read and migrate on the next write.
         if "antigravityLibrary" in entry:
             owner = entry.pop("antigravityLibrary")
             require(isinstance(owner, str) and bool(owner), error)
@@ -100,7 +100,7 @@ def guard_move(name, entry):
                 for p in folder.iterdir()
                 if p.is_symlink() and p.resolve() == location(name, entry)
             )
-    require(not paths, "请先解除以下关联：" + "、".join(map(str, paths)))
+    require(not paths, "Unlink these paths first: " + ", ".join(map(str, paths)))
 
 
 def skill_link(root, name):
@@ -109,16 +109,16 @@ def skill_link(root, name):
 
 def link_state(root, name):
     if not root.is_dir():
-        return "项目路径失效"
+        return "Invalid project path"
     try:
         path = checked(skill_link(root, name))
         if path.is_symlink():
             if path.resolve() != LIBRARY / name:
-                return "目标不匹配"
-            return "正常" if (path / "SKILL.md").is_file() else "源目录缺失"
-        return "同名文件或目录" if path.exists() else "链接缺失"
+                return "Target mismatch"
+            return "OK" if (path / "SKILL.md").is_file() else "Missing source directory"
+        return "Name conflict" if path.exists() else "Missing link"
     except (OSError, RuntimeError, ValueError):
-        return "路径异常"
+        return "Invalid path"
 
 
 def client_records(root, client):
@@ -131,14 +131,14 @@ def client_records(root, client):
 
 def client_status(records, client, name, owner, servers):
     if owner is None:
-        return "未登记"
+        return "Unregistered"
     if records is None:
-        return "配置异常"
+        return "Invalid configuration"
     return mcp.state(records.get(name), owner, servers.get(name, {}).get("url"), client)
 
 
 class Inspection:
-    """一次读取工作区目录和各项目清单，逐个技能比较双端状态。"""
+    """Read workspaces and manifests once, then compare both clients for each skill."""
 
     def __init__(self, registry):
         self.registry = registry
@@ -155,11 +155,11 @@ class Inspection:
 
     def state(self, root, name):
         link = link_state(root, name)
-        if link == "项目路径失效":
+        if link == "Invalid project path":
             return link, False
         label, ready, states, default = self.inspect(root)
         explicit = states.get(name, default)
-        ok = link == "正常" and ready and explicit == "已显式列出"
+        ok = link == "OK" and ready and explicit == "Explicitly listed"
         return f"{link} · Antigravity {label} · {explicit}", ok
 
     def issues(self, paths, name):
@@ -171,23 +171,23 @@ class Inspection:
     def manual(self, root, known, only):
         _, _, states, _ = self.inspect(root)
         for name in sorted(states.keys() - known.keys()):
-            if states[name] == "已显式列出" and (not only or name == only):
-                yield name, "Antigravity 手动清单，未登记，仍可能加载"
+            if states[name] == "Explicitly listed" and (not only or name == only):
+                yield name, "Unregistered manual Antigravity manifest entry. This skill may still load."
 
 
 def report_update(registry, name):
     paths = users(registry.projects, name)
     if paths:
         issues = list(Inspection(registry).issues(paths, name))
-        print(f"{name} 关联 {len(paths)} 个项目，双端同步异常 {len(issues)} 个。")
+        print(f"{name}  Linked projects: {len(paths)}  Client sync issues: {len(issues)}")
         for issue in issues:
-            print(" ", issue, "请核实后重新执行 link。")
+            print(" ", issue, "Check the project and rerun oms link.")
 
 
 def describe(root, name, info, servers, inspection):
     state, _ = inspection.state(root, name)
     parts = [state]
-    if state == "项目路径失效":
+    if state == "Invalid project path":
         return state
     for client, owner in info.get("mcp", {}).items():
         status = client_status(client_records(root, client), client, name, owner, servers)
@@ -196,7 +196,7 @@ def describe(root, name, info, servers, inspection):
 
 
 def show_mcp():
-    """按服务汇总已登记的 MCP，每个项目的客户端文件只解析一次。"""
+    """Group MCP records by service, parsing each project's client files once."""
     servers = mcp.definitions()
     groups = {name: [] for name in servers}
     for path, entry in sorted(registered().projects.items()):
@@ -208,7 +208,7 @@ def show_mcp():
                 continue
             rows = groups.setdefault(name, [])
             if not root.is_dir():
-                rows.append((path, "项目路径失效", False))
+                rows.append((path, "Invalid project path", False))
                 continue
             for client in owners:
                 if client not in records:
@@ -217,17 +217,17 @@ def show_mcp():
                 client: client_status(records.get(client), client, name, owners.get(client), servers)
                 for client in mcp.CLIENTS
             }
-            enabled = any(s in ("正常", "已有配置") for s in statuses.values())
+            enabled = any(s in ("OK", "Preconfigured") for s in statuses.values())
             detail = " · ".join(f"{c.capitalize()} {s}" for c, s in statuses.items())
             rows.append((path, detail, enabled))
     if not groups:
-        print("尚未定义 MCP。")
+        print("No MCP servers defined.")
     for name, rows in sorted(groups.items()):
-        url = servers.get(name, {}).get("url", "定义缺失")
+        url = servers.get(name, {}).get("url", "Missing definition")
         count = sum(enabled for _, _, enabled in rows)
-        summary = f"已启用 {count} 个项目"
+        summary = f"Enabled projects: {count}"
         if count < len(rows):
-            summary += f" · 另有 {len(rows) - count} 个项目需检查"
+            summary += f" · Projects needing review: {len(rows) - count}"
         print(name, url, summary, sep="\t")
         for path, detail, _ in rows:
             print(f"  {path}\n    {detail}")
@@ -241,9 +241,9 @@ def local_skills(root, known, only=None):
         if path.name in known or (only and path.name != only):
             continue
         if path.is_symlink():
-            yield path.name, "未登记链接", os.readlink(path)
+            yield path.name, "Unregistered link", os.readlink(path)
         elif (path / "SKILL.md").is_file():
-            yield path.name, "项目自有"
+            yield path.name, "Project-owned"
 
 
 def project_rows(root, registry, name=None):
@@ -252,7 +252,7 @@ def project_rows(root, registry, name=None):
     known = registry.projects.get(str(root), {}).get("skills", {})
     for item, info in sorted(known.items()):
         if not name or item == name:
-            yield item, "已关联", describe(root, item, info, servers, inspection)
+            yield item, "Linked", describe(root, item, info, servers, inspection)
     yield from local_skills(root, known, name)
     yield from inspection.manual(root, known, name)
 
@@ -260,7 +260,7 @@ def project_rows(root, registry, name=None):
 def show(data, registry, name=None, project=None):
     if project is not None:
         root = project_root(project)
-        print("项目", root)
+        print("Project", root)
         for row in project_rows(root, registry, name):
             print(*row, sep="\t")
         return
@@ -272,12 +272,12 @@ def show(data, registry, name=None, project=None):
     for entry in projects.values():
         names.update(entry["skills"])
     if name:
-        require(name in names, f"未找到按需 Skill {name} 的记录。")
+        require(name in names, f"No record for on-demand skill {name}.")
     if not names:
-        print("暂无按需 Skill 或项目关联。")
+        print("No on-demand skills or project links.")
     for item in [name] if name else sorted(names):
         paths = users(projects, item)
-        print(item, f"{len(paths)} 个项目" if paths else "未关联", sep="\t")
+        print(item, f"{len(paths)} project{'s' if len(paths) != 1 else ''}" if paths else "Unlinked", sep="\t")
         for root in paths:
             info = projects[str(root)]["skills"][item]
             print(" ", root, describe(root, item, info, servers, inspection))
@@ -293,11 +293,11 @@ def prune_containers(entry):
 
 
 def plan_mcp(plan, root, entry, names, operation, definitions):
-    """link 可新增服务，sync 和 unlink 仅处理每个客户端已有的登记。"""
+    """Only link can add servers. Sync and unlink use existing records for each client."""
     urls = {}
     if operation != "unlink":
         for name in names:
-            require(name in definitions, f"未定义 MCP {name}，请先用 mcp set 添加地址。")
+            require(name in definitions, f"Undefined MCP server: {name}. Add a URL with oms mcp set first.")
             urls[name] = definitions[name]["url"]
     configs = []
     for client, (relative, _, _) in mcp.CLIENTS.items():
@@ -327,45 +327,45 @@ def plan_mcp(plan, root, entry, names, operation, definitions):
 def finish(plan, before, registry, apply):
     if registry != load(before):
         after = registry.dump()
-        require(load(after) == registry, "项目登记无法无损写入。")
+        require(load(after) == registry, "Cannot save the project registry without data loss.")
         plan.change(PROJECTS, before, after)
     if not plan.links and not plan.files:
-        print("无需更改。")
+        print("No changes needed.")
     elif apply:
         plan.apply()
-        print("已应用项目变更。")
+        print("Project changes applied.")
     else:
-        print("仅预览，使用 --apply 应用。")
+        print("Preview only. Use --apply to save changes.")
 
 
 def check_mcp_skill(root, name, data):
     require(
         name in data and location(name, data[name]) == LIBRARY / name,
-        f"{name} 未登记为按需 Skill。",
+        f"{name} is not registered as an on-demand skill.",
     )
     state = link_state(root, name)
-    require(state == "正常", f"{name} {state}，请先检查项目关联。")
+    require(state == "OK", f"{name}: {state}. Check the project link first.")
 
 
 def change_mcp(args, data, verify):
-    """只编辑指定项目的 MCP 配置和登记，不创建或移除 Skill 链接。"""
+    """Edit MCP settings and records for one project without changing skill links."""
     root = project_root(args.project or ".")
-    print("项目", root)
+    print("Project", root)
     names = list(dict.fromkeys(valid_name(n) for n in args.names))
     before = read(PROJECTS)
     registry = load(before)
     entry = registry.projects.get(str(root))
     linking = args.operation == "link"
     for name in names:
-        require(entry and name in entry["skills"], f"本项目未关联 Skill {name}。")
+        require(entry and name in entry["skills"], f"Skill {name} is not linked to this project.")
         if linking:
             check_mcp_skill(root, name, data)
             verify(data, name)
         elif not entry["skills"][name].get("mcp"):
-            print("  未登记项目 MCP", name)
+            print("  No project MCP record for", name)
             continue
-        action = "启用" if linking else "解除"
-        print(f"  {action}项目 MCP {name}，保留 Skill")
+        action = "Enable" if linking else "Disable"
+        print(f"  {action} project MCP server {name} and keep the skill")
 
     plan = Plan()
     definitions = mcp.definitions() if linking else {}
@@ -393,9 +393,9 @@ def sync(args, data, verify):
         )
         if not names:
             continue
-        print("项目", path)
+        print("Project", path)
         root = Path(path)
-        require(root.is_dir() and project_root(root) == root, f"项目路径失效或已变化 {root}。")
+        require(root.is_dir() and project_root(root) == root, f"Invalid or changed project path: {root}")
         for name in names:
             check_mcp_skill(root, name, data)
             if name not in verified:
@@ -404,47 +404,47 @@ def sync(args, data, verify):
         configs = plan_mcp(plan, root, entry, names, "sync", definitions)
         check_git_tracking(root, [], configs)
     if requested - verified:
-        print("未找到已启用的 MCP", "、".join(sorted(requested - verified)))
+        print("No enabled MCP servers found for", ", ".join(sorted(requested - verified)))
     finish(plan, before, registry, args.apply)
 
 
 def plan_links(plan, root, records, names, linking, data, verify):
-    """link 同时补回其他缺失链接，unlink 只删除明确指定的链接。"""
+    """Link repairs other missing links. Unlink removes only the requested ones."""
     selected = set(names)
     for name in sorted(selected | records.keys()):
         state = link_state(root, name)
         if not linking and name not in selected:
-            if state != "正常":
-                print("  剩余关联", name, state, "请核实后重新执行 link。")
+            if state != "OK":
+                print("  Remaining link", name, state, "Check the project and rerun oms link.")
             continue
         path = checked(skill_link(root, name))
         target = LIBRARY / name
-        missing = state == "链接缺失"
+        missing = state == "Missing link"
         require(
-            missing or (name in records and state in ("正常", "源目录缺失")),
-            f"保留同名文件、未登记链接或目标不匹配的路径 {path}。",
+            missing or (name in records and state in ("OK", "Missing source directory")),
+            f"Keeping conflicting file, unregistered link, or mismatched target: {path}",
         )
         if linking:
             require(
                 name in data and location(name, data[name]) == target,
-                f"{name} 未登记为按需 Skill，请先使用 oms install --library 或 oms scope {name} library。",
+                f"{name} is not registered as an on-demand skill. Use oms install --library or oms scope {name} library first.",
             )
             if name in selected or missing:
                 verify(data, name)
             if missing:
                 plan.links.append((path, str(target), None))
-                print("  关联", path, "→", target)
+                print("  Link", path, "→", target)
             else:
-                require(state == "正常", f"{name} {state}。")
-                print("  已关联", name)
+                require(state == "OK", f"{name}: {state}")
+                print("  Already linked", name)
             records.setdefault(name, {})
         elif missing:
-            print("  链接已缺失，清理登记", name)
+            print("  Link already missing. Clear record for", name)
         else:
             identity = path.lstat()
-            require(path.resolve() == target, f"链接目标已变化 {path}。")
+            require(path.resolve() == target, f"Link target changed: {path}")
             plan.links.append((path, os.readlink(path), identity))
-            print("  解除", path)
+            print("  Unlink", path)
 
 
 def change(args, data, verify):
@@ -454,18 +454,18 @@ def change(args, data, verify):
     registry = load(before)
     forget = getattr(args, "forget", False)
     if forget:
-        require(args.project is not None, "清除失效记录需要指定 --project。")
+        require(args.project is not None, "Specify --project to forget a stale record.")
         root = Path(args.project).expanduser().absolute()
-        require(not os.path.lexists(root), "项目仍存在，请用 unlink 解除关联。")
+        require(not os.path.lexists(root), "The project still exists. Use oms unlink to remove the link.")
     else:
         root = project_root(args.project or ".")
-    print("项目", root)
+    print("Project", root)
     entry = registry.projects.setdefault(str(root), {"skills": {}})
     records = entry["skills"]
     plan = Plan()
     if not linking:
         for name in names:
-            require(name in records, f"{name} 未在本项目登记，保留项目文件。")
+            require(name in records, f"{name} is not registered for this project. Keeping project files.")
 
     configs = []
     if not forget:
@@ -478,13 +478,13 @@ def change(args, data, verify):
             del records[name]
 
     if forget:
-        print("  仅清除失效登记", "、".join(names))
+        print("  Forget stale records only:", ", ".join(names))
         prune_containers(entry)
         if manifest.KEY in entry:
             state = entry[manifest.KEY]
             state["added"] = [n for n in state["added"] if n in records]
         if registry.workspaces:
-            print("  保留受管工作区 ID，使用 links 核实剩余引用。")
+            print("  Keep the managed workspace ID. Use oms links to check remaining references.")
     else:
         antigravity.plan_library(plan, root, registry, linking)
         protected = plan.files.keys() & {root / manifest.RELATIVE}

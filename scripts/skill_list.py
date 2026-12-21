@@ -1,4 +1,4 @@
-"""oms list 和 oms check 共用的分组、终端列宽和样式。"""
+"""Shared grouping, terminal width handling, and styles for oms list and oms check."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def width(text):
 
 
 def wrap(text, limit):
-    """优先保留完整的状态短语，然后按空格和显示宽度换行。"""
+    """Keep status phrases together, then wrap by word and display width."""
     for separator in (" · ", " "):
         if separator not in text:
             continue
@@ -78,14 +78,14 @@ class Listing:
     def summary(self, total, failed, available=None, errors=0):
         if not total:
             return
-        health = f"{failed} 个本地校验异常" if failed else "全部校验通过"
-        parts = [f"{total} 个受管 Skill", health]
+        health = f"{failed} failed local checks" if failed else "All checks passed"
+        parts = [f"{total} managed skill{'s' if total != 1 else ''}", health]
         if available is not None:
             if errors and not failed:
-                parts[1] = "本地校验通过"
-            parts.extend((f"{available} 个可更新", f"{total - available - errors} 个已是最新"))
+                parts[1] = "Local checks passed"
+            parts.extend((f"{available} available", f"{total - available - errors} up to date"))
             if errors:
-                parts.append(f"{errors} 个无法核实")
+                parts.append(f"{errors} unverified")
         line = "  ·  ".join(parts)
         if width(line) <= self.columns:
             parts[1] = self.style(parts[1], "33" if failed else "32")
@@ -102,10 +102,10 @@ class Listing:
         if path is not None:
             self.detail(str(path), "2", "  ")
         if not items:
-            self.detail("暂无项目关联或自有 Skill", "2")
+            self.detail("No linked or project-owned skills", "2")
             return
 
-        # 同组一起折行，保证所有来源从同一列开始。
+        # Wrap the whole group together so the source column stays aligned.
         rows = [(i.name, i.label, i.links, i.notes, i.update) for i in items]
         sizes = [max(map(width, column)) for column in zip(*rows)]
         start = sum(s + 2 for s in sizes if s)
@@ -116,8 +116,8 @@ class Listing:
                 self.detail(" · ".join(filter(None, row[1:])), "")
             else:
                 line = "  "
-                status_color = {"可更新": "1;32", "无法核实": "33", "已是最新": "2"}.get(item.update, "")
-                colors = ("1", "33" if item.label == "仅手动" else "", "", "36", status_color)
+                status_color = {"Available": "1;32", "Unverified": "33", "Up to date": "2"}.get(item.update, "")
+                colors = ("1", "33" if item.label == "Manual" else "", "", "36", status_color)
                 for text, size, code in zip(row, sizes, colors):
                     if size:
                         line += self.style(text, code) + " " * (size - width(text) + 2)
@@ -127,6 +127,6 @@ class Listing:
             if not inline and item.source:
                 self.detail(item.source, "2")
             if item.target:
-                self.detail(f"目标提交 {item.target}", "32")
+                self.detail(f"Target commit: {item.target}", "32")
             for warning in item.warnings:
                 self.detail("! " + warning, "33")

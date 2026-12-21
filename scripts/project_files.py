@@ -1,4 +1,4 @@
-"""项目路径检查与可撤销的本次写入。预览期间不创建项目文件。"""
+"""Validate project paths and support rollback. Previews never create project files."""
 
 from __future__ import annotations
 
@@ -23,24 +23,24 @@ def git(root, *args):
         text=True,
         timeout=15,
     )
-    require(not result.returncode, f"无法核实 Git 工作区 {root}。")
+    require(not result.returncode, f"Could not verify Git worktree: {root}")
     return result.stdout.rstrip("\n")
 
 
 def project_root(path):
     root = Path(path).expanduser().resolve(strict=True)
-    require(root.is_dir(), "项目路径必须是目录。")
+    require(root.is_dir(), "The project path must be a directory.")
     if any(os.path.lexists(p / ".git") for p in (root, *root.parents)):
         root = Path(git(root, "rev-parse", "--show-toplevel")).resolve(strict=True)
     require(
         root not in (Path.home(), ROOT, Path(root.anchor)) and ROOT not in root.parents,
-        f"不能将主目录、文件系统根目录或管理器目录作为项目：{root}",
+        f"The home directory, filesystem root, and manager directories cannot be used as projects: {root}",
     )
     return root
 
 
 def checked(path):
-    require(path.parent.resolve() == path.parent, f"父目录含符号链接，已停止访问 {path}。")
+    require(path.parent.resolve() == path.parent, f"A parent directory is a symlink. Refusing to access {path}")
     return path
 
 
@@ -48,7 +48,7 @@ def read(path):
     checked(path)
     if not os.path.lexists(path):
         return None
-    require(path.is_file() and not path.is_symlink(), f"拒绝读写非常规文件或符号链接 {path}。")
+    require(path.is_file() and not path.is_symlink(), f"Refusing to access a symlink or non-regular file: {path}")
     return path.read_bytes()
 
 
@@ -74,7 +74,7 @@ def remove_link(path, target, identity):
     require(
         stat.S_ISLNK(current.st_mode) and os.path.samestat(current, identity)
         and current.st_ctime_ns == identity.st_ctime_ns and os.readlink(path) == target,
-        f"链接已被替换，保留现状，请检查 {path}。",
+        f"The link was replaced. Leaving it unchanged. Check {path}",
     )
     path.unlink()
 
@@ -84,7 +84,7 @@ def restore_link(path, target):
 
 
 def restore(path, raw, mode, expected):
-    require(read(path) == expected, f"文件已被其他程序修改，保留现状，请检查 {path}。")
+    require(read(path) == expected, f"Another process modified this file. Leaving it unchanged. Check {path}")
     if raw is None:
         path.unlink()
     else:
@@ -92,7 +92,7 @@ def restore(path, raw, mode, expected):
 
 
 class Plan:
-    """先核对全部冲突，应用时再次比对文件，遇错按相反次序撤销。"""
+    """Check conflicts first, recheck files on apply, and roll back in reverse order on failure."""
 
     def __init__(self):
         self.links = []
@@ -101,11 +101,11 @@ class Plan:
     def change(self, path, before, after):
         if path in self.files:
             original, pending = self.files[path]
-            require(pending == before, f"批次内文件变更冲突 {path}。")
+            require(pending == before, f"Conflicting changes in this batch for {path}")
             before = original
         if before != after:
             self.files[path] = (before, after)
-            print("  写入" if after is not None else "  删除", path)
+            print("  Write" if after is not None else "  Delete", path)
         else:
             self.files.pop(path, None)
 
@@ -121,7 +121,7 @@ class Plan:
                     remove_link(link, target, identity)
                     undo.callback(restore_link, link, target)
             for path, (before, after) in self.files.items():
-                require(read(path) == before, f"文件已变化，请重新预览 {path}。")
+                require(read(path) == before, f"File changed. Preview again: {path}")
                 mode = stat.S_IMODE(path.stat().st_mode) if before is not None else 0o600
                 if after is None:
                     path.unlink()
@@ -129,7 +129,7 @@ class Plan:
                     ensure_parent(path, undo)
                     write_bytes(path, after, mode)
                 undo.callback(restore, path, before, mode, after)
-                require(read(path) == after, f"写入后文件已变化，请检查 {path}。")
+                require(read(path) == after, f"File changed after writing. Check {path}")
             undo.pop_all()
 
 
@@ -142,9 +142,9 @@ def check_git_tracking(root, names, configs=(), *, protected=()):
         relative = str(path.relative_to(root))
         require(
             not any(f == relative or f.startswith(relative + "/") for f in tracked),
-            f"项目路径已受 Git 跟踪，拒绝修改 {path}。",
+            f"Git tracks this project path. Refusing to modify {path}",
         )
     for path in configs:
         relative = str(path.relative_to(root))
         if relative in tracked:
-            print("  注意，MCP 配置已受 Git 跟踪", path)
+            print("  Warning: Git tracks this MCP configuration:", path)

@@ -1,4 +1,4 @@
-"""管理器的目录、名称和文件读写约定。"""
+"""Shared paths, name validation, and file I/O for the skill manager."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def valid_name(name):
         and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name)
         and len(name) <= 64
         and name != SELF,
-        f"Skill 名称“{name}”无效或已被保留。",
+        f"Skill name '{name}' is invalid or reserved.",
     )
     return name
 
@@ -42,18 +42,18 @@ def location(name, entry):
 
 def unique_keys(pairs):
     result = dict(pairs)
-    require(len(result) == len(pairs), "JSON 对象中存在重复字段。")
+    require(len(result) == len(pairs), "Duplicate keys in a JSON object.")
     return result
 
 
 def read_json(file):
-    require(not file.is_symlink() and file.is_file(), f"文件不存在或路径不安全，无法读取 {file}。")
+    require(not file.is_symlink() and file.is_file(), f"Cannot read missing or unsafe file: {file}")
     return json.loads(file.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
 
 
 def optional_map(file):
     value = read_json(file) if os.path.lexists(file) else {}
-    require(isinstance(value, dict), f"{file.name} 顶层必须是 JSON 对象。")
+    require(isinstance(value, dict), f"{file.name} must contain a JSON object.")
     return value
 
 

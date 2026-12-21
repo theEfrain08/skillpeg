@@ -1,17 +1,19 @@
 # Oh My Skills
 
+English · [Simplified Chinese](README.zh-CN.md)
+
 [![Tests](https://github.com/theEfrain08/oh-my-skills/actions/workflows/tests.yml/badge.svg)](https://github.com/theEfrain08/oh-my-skills/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-用一条 `oms` 命令管理 Codex 和 Antigravity 的 Skills。常用技能全局安装，项目专用技能放进共享库，按需关联到各个项目。每个技能只保存一份，更新后所有关联项目都能使用新版本。
+Manage skills for Codex and Antigravity with one CLI. Install everyday skills globally and keep project-specific skills in a shared library. Each skill has one local copy. Update it once and every linked project gets the new version.
 
-- **预览变更**　安装和更新会展示差异，应用时指定审核过的完整提交哈希。
-- **保留个人配置**　可以单独设置显示名称、默认提示词和触发策略，更新时自动合并。
-- **共用项目清单**　为 Codex 建立软链接，为 Antigravity 维护显式清单。MCP 服务需要单独启用。
+- **Preview changes.** Review the diff before installing or updating a skill, then apply the exact commit you reviewed.
+- **Keep personal settings.** Override display names, default prompts, and invocation policies. Updates reapply your overrides.
+- **Share project selections.** A single list drives Codex symlinks and the explicit Antigravity manifest. Enable MCP servers separately when needed.
 
-## 安装
+## Installation
 
-面向 macOS 和 Linux。需要 Git、Python 3.9 或更高版本。下面使用 [uv](https://docs.astral.sh/uv/) 将依赖装到管理器专用目录。Zsh 名称补全另需 `jq`。
+Use macOS or Linux with Git and Python 3.9 or later. The commands below use [uv](https://docs.astral.sh/uv/) to install dependencies in a dedicated directory. Zsh name completion also requires `jq`.
 
 ```sh
 git clone https://github.com/theEfrain08/oh-my-skills.git
@@ -20,7 +22,7 @@ uv pip install --target ~/.agents/.oh-my-skills/lib -r requirements.txt
 python3 install.py
 ```
 
-检查预览中的路径。确认后执行以下命令，使用 Oh My Zsh 时可在预览和应用两步都加上 `--zsh`。
+Review the paths in the preview, then apply the installation. If you use Oh My Zsh, add `--zsh` to both invocations of `install.py`.
 
 ```sh
 python3 install.py --apply
@@ -28,20 +30,20 @@ export PATH="$HOME/.local/bin:$PATH"
 oms list
 ```
 
-如果新终端找不到 `oms`，把上面的 `export` 加到 shell 启动文件。普通 Zsh 可在运行 `compinit` 前添加 `fpath=("$HOME/.agents/skills/oh-my-skills/completions" $fpath)`。
+If a new terminal cannot find `oms`, add the `export` line to your shell startup file. For plain Zsh, add `fpath=("$HOME/.agents/skills/oh-my-skills/completions" $fpath)` before `compinit`.
 
-安装脚本将 `~/.agents/skills/oh-my-skills` 链接到本地仓库，并创建 `~/.local/bin/oms` 命令入口。请保留仓库目录。首次安装会初始化缺失的 `skills.json` 和 `overrides.json`。遇到同名入口冲突时会停止，重复安装会保留已有配置。
+The installer links `~/.agents/skills/oh-my-skills` to your checkout and creates the `~/.local/bin/oms` command. Keep the checkout in place. The installer initializes missing `skills.json` and `overrides.json` files, stops on conflicting paths, and preserves existing settings on subsequent runs.
 
-## 从一个项目开始
+## Try it in a project
 
-以下示例从 GitHub 预览安装一个按需 Skill。先核对上游代码和目标提交，再把 `COMMIT` 替换为预览给出的 40 位哈希。
+Replace `OWNER/REPO` with a GitHub repository and `PATH` with the directory containing `SKILL.md` relative to its root. Use `.` for the root itself. Preview the installation, inspect the upstream code, and replace `COMMIT` with the full 40-character hash from the preview.
 
 ```sh
 oms install OWNER/REPO PATH --library
 oms install OWNER/REPO PATH --library --apply COMMIT
 ```
 
-`PATH` 是包含 `SKILL.md` 的仓库相对目录，根目录用 `.`。省略 `--library` 可全局安装。进入目标项目后，用技能的实际名称替换 `SKILL`。
+Omit `--library` from both commands for a global installation. To link an on-demand skill, enter the target project and replace `SKILL` with the installed skill name.
 
 ```sh
 oms link SKILL
@@ -49,36 +51,36 @@ oms link SKILL --apply
 oms list --project
 ```
 
-Antigravity 需要在桌面应用中预先添加相同的项目根目录。匹配成功时，关联操作会授予该工作区对整个共享库的访问权，项目的 `include_only` 清单决定从该目录加载哪些技能。没有匹配项时仍可建立 Codex 软链接，添加桌面项目后再运行关联命令即可补齐。
+For Antigravity, add the same project root in the desktop app. Linking gives the matched workspace access to the entire shared library. The project's `include_only` list controls which skills the manifest loads from it. If no project matches, Codex symlinks can still be created. Add the desktop project and repeat the link commands to complete the setup.
 
-## 日常使用
+## Everyday commands
 
-| 命令 | 用途 |
+| Command | What it does |
 | --- | --- |
-| `oms ls` | 查看全局和按需技能、本地校验结果及关联数量 |
-| `oms links` | 核对软链接、Antigravity 清单和 MCP 配置 |
-| `oms chk` | 检测上游更新 |
-| `oms up --all` | 预览批量更新，生成可逐项核对的应用命令 |
-| `oms override SKILL --set policy.allow_implicit_invocation false` | 预览将技能改为仅手动触发 |
-| `oms mcp list` | 查看本机服务定义及项目启用情况 |
-| `oms unlink SKILL` | 预览解除当前项目关联 |
+| `oms ls` | List global and on-demand skills, local checks, and link counts |
+| `oms links` | Check symlinks, Antigravity manifests, and MCP settings |
+| `oms chk` | Check upstream versions |
+| `oms up --all` | Preview batch updates and print the command to apply reviewed versions |
+| `oms override SKILL --set policy.allow_implicit_invocation false` | Preview a change to manual invocation only |
+| `oms mcp list` | Show local server definitions and the projects using them |
+| `oms unlink SKILL` | Preview unlinking a skill from the current project |
 
-运行 `oms --help` 或 `oms link --help` 查看参数。完整命令、预览规则和冲突处理见 [SKILL.md](SKILL.md)。
+Run `oms --help` or `oms link --help` for options. See [SKILL.md](SKILL.md) for the full command reference, preview rules, and conflict handling.
 
-## 数据与更新
+## Local data and updates
 
-管理器的 Git 仓库只维护源码、使用说明、补全和测试。以下内容保存在本机，克隆仓库不会同步它们。
+The repository contains the manager, its instructions, completions, and tests. Cloning it leaves your local state separate.
 
-| 本机路径 | 内容 |
+| Local path | Contents |
 | --- | --- |
-| `~/.agents/skills/`、`~/.agents/library/` | 全局和按需技能 |
-| `~/.agents/skills.json`、`~/.agents/overrides.json` | 版本记录和个人配置 |
-| `~/.agents/projects.json`、`~/.agents/mcp.json` | 项目关联和 MCP 服务定义 |
-| `~/.agents/.oh-my-skills/lib/` | 管理器的 Python 依赖 |
+| `~/.agents/skills/`, `~/.agents/library/` | Global and on-demand skills |
+| `~/.agents/skills.json`, `~/.agents/overrides.json` | Version records and personal settings |
+| `~/.agents/projects.json`, `~/.agents/mcp.json` | Project links and MCP server definitions |
+| `~/.agents/.oh-my-skills/lib/` | Python dependencies for the manager |
 
-项目中的 `.agents/skills/`、`.agents/skills.json`、`.agents/mcp_config.json` 和 `.codex/config.toml` 可能包含本机路径或服务地址。请按项目需要配置忽略规则，`oms` 不修改项目的 Git 忽略设置。
+Project files under `.agents/skills/`, along with `.agents/skills.json`, `.agents/mcp_config.json`, and `.codex/config.toml`, may contain local paths or server URLs. Configure ignore rules in each project as appropriate. `oms` leaves Git ignore settings alone.
 
-`oms up --all` 只更新受管技能。更新管理器本身时，在本地仓库执行以下命令。软链接会直接使用检出的版本。
+`oms up --all` updates managed skills only. To update the manager itself, run these commands in the checkout. The symlinks use the checked-out version immediately.
 
 ```sh
 git pull --ff-only
@@ -86,16 +88,16 @@ uv pip install --target ~/.agents/.oh-my-skills/lib -r requirements.txt
 oms list
 ```
 
-## 开发与测试
+## Development and testing
 
-`scripts/manage.py` 是 CLI 入口，`agents/openai.yaml` 定义 Skill 显示信息，`completions/_oms` 提供 Zsh 补全。安装依赖后，在仓库根目录运行测试。
+The CLI starts in `scripts/manage.py`. The skill's display metadata lives in `agents/openai.yaml`, and Zsh completions live in `completions/_oms`. After installing dependencies, run the suite from the repository root.
 
 ```sh
 python3 -B -m unittest discover -s tests
 ```
 
-测试使用临时主目录和本地 Git 仓库模拟上游，无需 GitHub 凭据。缺少 Zsh 或 jq 时会跳过补全测试。
+Tests use temporary home directories and local Git repositories. They require no GitHub credentials. The completion test skips itself if Zsh or jq is missing.
 
-## 许可证
+## License
 
 [MIT](LICENSE) © 2026 theEfrain08

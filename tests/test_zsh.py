@@ -1,4 +1,4 @@
-"""使用隔离的 zsh 行编辑器测试 Tab，不执行待补全的命令。"""
+"""Test Tab in an isolated Zsh line editor without executing commands."""
 
 import json
 import os
@@ -10,7 +10,7 @@ from pathlib import Path
 
 MANAGER = Path(__file__).resolve().parents[1]
 
-# vared 需要终端。让 ZLE 输入 Tab 和回车，记录补全后的文本。
+# vared needs a terminal. Send Tab and Enter through ZLE and capture the result.
 COMPLETE = r"""
 zmodload zsh/zpty
 script='
@@ -31,7 +31,7 @@ zpty -r tab
 """
 
 
-@unittest.skipUnless(shutil.which("zsh") and shutil.which("jq"), "需要 zsh 和 jq")
+@unittest.skipUnless(shutil.which("zsh") and shutil.which("jq"), "Requires zsh and jq")
 class ZshCompletionTests(unittest.TestCase):
     def test_tab(self):
         cases = {

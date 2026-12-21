@@ -1,4 +1,4 @@
-"""校验个人配置，只在临时副本上合并 agents/openai.yaml。"""
+"""Validate overrides and merge agents/openai.yaml only in a temporary copy."""
 
 from __future__ import annotations
 
@@ -22,33 +22,33 @@ FIELDS = (
 
 def validate(settings):
     if not isinstance(settings, dict):
-        raise TypeError("每个 Skill 的 Overrides 必须是 JSON 对象。")
+        raise TypeError("Overrides for each skill must be a JSON object.")
     for section, values in settings.items():
         if section not in ("policy", "interface") or not isinstance(values, dict) or not values:
-            raise ValueError(f"Overrides 中的 {section} 无效或为空。")
+            raise ValueError(f"Invalid or empty override section: {section}")
         for key, value in values.items():
             field = f"{section}.{key}"
             if field not in FIELDS:
-                raise ValueError(f"不支持的 Overrides 字段 {field}。")
+                raise ValueError(f"Unsupported override field: {field}")
             if field == "policy.allow_implicit_invocation":
                 if not isinstance(value, bool):
-                    raise ValueError(f"{field} 仅接受 true 或 false。")
+                    raise ValueError(f"{field} accepts only true or false.")
             elif not isinstance(value, str) or not value.strip() or "\0" in value:
-                raise ValueError(f"{field} 需要非空字符串。")
+                raise ValueError(f"{field} requires a nonempty string.")
             elif field == "interface.brand_color" and not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
-                raise ValueError("品牌色请使用 #RRGGBB 格式。")
+                raise ValueError("Use #RRGGBB for the brand color.")
 
 
 def edit(settings, args):
     if args.clear:
         if args.assign or args.unset:
-            raise ValueError("--clear 不能与 --set 或 --unset 同时使用。")
+            raise ValueError("Cannot combine --clear with --set or --unset.")
         return {}
     result = deepcopy(settings)
     seen = set()
     for field, value in [*args.assign, *((field, None) for field in args.unset)]:
         if field not in FIELDS or field in seen:
-            raise ValueError(f"字段 {field} 不受支持或重复指定。")
+            raise ValueError(f"Unsupported or duplicate field: {field}")
         seen.add(field)
         section, key = field.split(".")
         if value is None:
@@ -70,7 +70,7 @@ def digest(settings):
 
 
 def merge(text, settings):
-    """保留上游的其他字段和注释，拒绝可能影响多个字段的 YAML 别名。"""
+    """Preserve upstream fields and comments. Reject YAML aliases that could affect other fields."""
     if str(LIB) not in sys.path:
         sys.path.insert(0, str(LIB))
     try:
@@ -78,7 +78,7 @@ def merge(text, settings):
         from ruamel.yaml.scalarstring import DoubleQuotedScalarString
         from ruamel.yaml.tokens import AliasToken, TagToken
     except ImportError as exc:
-        raise ValueError(f"Overrides 需要 ruamel.yaml，请检查 {LIB}。") from exc
+        raise ValueError(f"Overrides require ruamel.yaml. Check {LIB}") from exc
 
     yaml = YAML(typ="rt", pure=True)
     yaml.preserve_quotes = True
@@ -86,7 +86,7 @@ def merge(text, settings):
     yaml.indent(mapping=2, sequence=4, offset=2)
     try:
         if any(isinstance(token, (AliasToken, TagToken)) for token in yaml.scan(text)):
-            raise ValueError("openai.yaml 含别名或显式标签，请先人工审查。")
+            raise ValueError("Review aliases or explicit tags in openai.yaml manually before continuing.")
         doc = yaml.load(text)
         prefix = ""
         if doc is None and all(
@@ -95,10 +95,10 @@ def merge(text, settings):
             prefix = text.rstrip() + "\n" if text.strip() else ""
             doc = {}
         if not isinstance(doc, dict):
-            raise TypeError("openai.yaml 顶层必须是映射。")
+            raise TypeError("openai.yaml must contain a mapping.")
         for section in ("interface", "policy", "dependencies"):
             if section in doc and not isinstance(doc[section], dict):
-                raise TypeError(f"openai.yaml 的 {section} 必须是映射。")
+                raise TypeError(f"{section} in openai.yaml must be a mapping.")
         for section, values in settings.items():
             target = doc.setdefault(section, {})
             for key, value in values.items():
@@ -107,24 +107,24 @@ def merge(text, settings):
         yaml.dump(doc, out)
         return prefix + out.getvalue()
     except YAMLError as exc:
-        raise ValueError(f"无法合并 openai.yaml，未应用更改。{exc}") from exc
+        raise ValueError(f"Could not merge openai.yaml. No changes applied. {exc}") from exc
 
 
 def render(folder, entry, settings, tree_id):
-    """先还原当前版本的上游配置，再应用个人偏好。"""
+    """Restore the upstream settings for this version before applying overrides."""
     validate(settings)
     entry = entry.copy()
     if not settings and "overrideBase" not in entry:
         return entry
     if tree_id(folder) != entry["hash"]:
-        raise ValueError("目录内容与记录不一致，已停止合并。")
+        raise ValueError("Directory contents differ from the registry. Merge stopped.")
     agents = folder / "agents"
     path = agents / "openai.yaml"
     base = entry.pop("overrideBase", None)
     entry.pop("overrideHash", None)
     if base is not None:
         if not isinstance(base, dict) or not isinstance(base["agentsDir"], bool):
-            raise ValueError("原始配置记录无效。")
+            raise ValueError("Invalid record of the original settings.")
         if base["yaml"] is None:
             path.unlink()
             if not base["agentsDir"]:
@@ -132,7 +132,7 @@ def render(folder, entry, settings, tree_id):
         else:
             path.write_bytes(base["yaml"].encode("utf-8"))
     if tree_id(folder) != entry["tree"]:
-        raise ValueError("原始配置与上游目录哈希不匹配，已停止合并。")
+        raise ValueError("The original settings do not match the upstream tree hash. Merge stopped.")
     if settings:
         original = path.read_bytes().decode("utf-8") if path.exists() else None
         entry["overrideBase"] = {"agentsDir": agents.exists(), "yaml": original}

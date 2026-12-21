@@ -1,4 +1,4 @@
-"""从独立仓库安装到临时主目录，验证预览、冲突和软链接入口。"""
+"""Test previews, conflicts, and symlinks in a temporary home."""
 
 import os
 import subprocess
@@ -37,14 +37,14 @@ class InstallTests(unittest.TestCase):
         output = subprocess.check_output(
             [self.oms, "list"], cwd=self.home, env=self.env, text=True,
         )
-        self.assertIn("全局  1", output)
+        self.assertIn("Global  1", output)
         self.assertIn("oh-my-skills", output)
         prefs = self.root / "overrides.json"
         original = b'{"demo": {}}'
         prefs.write_bytes(original)
         self.install("--zsh", "--apply")
         self.assertTrue(self.completion.samefile(REPO / "completions/_oms"))
-        self.assertIn("无需更改", self.install("--zsh", "--apply"))
+        self.assertIn("No changes needed", self.install("--zsh", "--apply"))
         self.assertEqual(prefs.read_bytes(), original)
 
     def test_conflict_aborts_before_creating_state(self):

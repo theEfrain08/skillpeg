@@ -7,26 +7,26 @@ local -A shortcuts
 shortcuts=(ls list lns links ln link unln unlink sc scope chk check i install up update
            rm remove ovs overrides ov override)
 local action=$words[2]
-local project='--project=[指定项目目录]:项目目录:_files -/'
-local apply='--apply[应用已预览的变更]'
-local commit='--apply=[应用已预览的版本]:40 位提交哈希:'
+local project='--project=[Select project directory]:project directory:_files -/'
+local apply='--apply[Apply previewed changes]'
+local commit='--apply=[Apply previewed version]:40-character commit hash:'
 local fields='(policy.allow_implicit_invocation interface.display_name interface.short_description interface.default_prompt interface.brand_color)'
-specs=('(- *)'{-h,--help}'[显示帮助]')
+specs=('(- *)'{-h,--help}'[Show help]')
 
 if (( CURRENT == 2 )); then
   actions=(
-    'list:列出本地 Skills' 'links:检查项目关联' 'link:关联按需 Skill'
-    'unlink:解除项目关联' 'scope:切换安装范围（全局 / 按需）' 'mcp:管理项目 MCP'
-    'check:只检测可用更新' 'install:从 GitHub 安装' 'update:更新指定或全部 Skills'
-    'remove:卸载 Skill'
-    'overrides:查看 Skill 个人配置' 'override:修改 Skill 个人配置'
+    'list:List local skills' 'links:Check project links' 'link:Link on-demand skills'
+    'unlink:Unlink project skills' 'scope:Change scope (global or on-demand)' 'mcp:Manage project MCP servers'
+    'check:Check for updates' 'install:Install from GitHub' 'update:Update one skill or all skills'
+    'remove:Uninstall a skill'
+    'overrides:Show overrides' 'override:Edit overrides'
   )
 elif [[ $action == mcp ]] && (( CURRENT == 3 )); then
   shift words
   (( CURRENT-- ))
   actions=(
-    'list:查看服务和项目状态' 'link:启用项目 MCP' 'unlink:解除项目 MCP'
-    'sync:同步已启用的 MCP' 'set:保存服务地址' 'remove:删除服务定义'
+    'list:Show server and project status' 'link:Enable project MCP servers' 'unlink:Disable project MCP servers'
+    'sync:Sync enabled MCP servers' 'set:Save a server URL' 'remove:Remove a server definition'
   )
 else
   shift words
@@ -40,33 +40,33 @@ else
   fi
   case $action in
     list) specs+=("$project") ;;
-    links) specs+=("$project" '1:按需 Skill:->library') ;;
+    links) specs+=("$project" '1:on-demand skill:->library') ;;
     link|unlink)
-      specs+=("$project" "$apply" '*:按需 Skill:->library')
+      specs+=("$project" "$apply" '*:on-demand skill:->library')
       if [[ $action == link ]]; then
-        specs+=('--mcp[同时启用 MCP]')
+        specs+=('--mcp[Also enable MCP servers]')
       else
-        specs+=('--forget[清除失效项目登记]')
+        specs+=('--forget[Forget a missing project]')
       fi ;;
-    scope) specs+=('1:Skill:->skills' '2:范围:((global\:全局 library\:按需))' "$apply") ;;
+    scope) specs+=('1:Skill:->skills' '2:scope:((global\:Global library\:On-demand))' "$apply") ;;
     check) specs+=('*:Skill:->skills') ;;
     install)
-      specs+=('1:GitHub 仓库 OWNER/REPO:->hint' '2:仓库内的 Skill 相对路径:->hint'
-              '--library[安装为按需 Skill]' '--ref=[指定上游版本]:分支、标签或提交:(HEAD)' "$commit") ;;
+      specs+=('1:GitHub repository OWNER/REPO:->hint' '2:skill path in the repository:->hint'
+              '--library[Install on demand]' '--ref=[Select upstream version]:branch, tag, or commit:(HEAD)' "$commit") ;;
     update)
-      specs+=('(1)--all[更新全部受管 Skills]' '(--all)1:Skill:->skills'
-              '--apply=[应用已预览的更新]:提交哈希或批量版本列表:') ;;
+      specs+=('(1)--all[Update all managed skills]' '(--all)1:Skill:->skills'
+              '--apply=[Apply previewed updates]:commit hash or list of skill revisions:') ;;
     remove) specs+=('1:Skill:->skills' "$apply") ;;
     overrides) specs+=('1:Skill:->preferences') ;;
     override)
       specs+=('1:Skill:->preferences' "$apply"
-              "(--clear)*--set[设置个人配置]:字段:$fields:值:->value"
-              "(--clear)*--unset=[清除指定字段]:字段:$fields"
-              '(--set --unset)--clear[清除全部个人配置]') ;;
+              "(--clear)*--set[Set an override]:field:$fields:value:->value"
+              "(--clear)*--unset=[Reset a field]:field:$fields"
+              '(--set --unset)--clear[Clear all overrides]') ;;
     mcp-list) ;;
-    mcp-link|mcp-unlink|mcp-sync) specs+=("$project" "$apply" '*:按需 Skill:->library') ;;
-    mcp-set) specs+=('1:Skill:->skills' '2:服务 URL:->hint' "$apply") ;;
-    mcp-remove) specs+=('1:MCP 服务:->servers' "$apply") ;;
+    mcp-link|mcp-unlink|mcp-sync) specs+=("$project" "$apply" '*:on-demand skill:->library') ;;
+    mcp-set) specs+=('1:Skill:->skills' '2:server URL:->hint' "$apply") ;;
+    mcp-remove) specs+=('1:MCP server:->servers' "$apply") ;;
     *) return 1 ;;
   esac
 fi
@@ -74,22 +74,22 @@ fi
 if (( $#actions )); then
   local short full
   for short full in "${(@kv)shortcuts}"; do
-    [[ -n ${actions[(r)${full}:*]} ]] && actions+=("${short}:${full} 的缩写")
+    [[ -n ${actions[(r)${full}:*]} ]] && actions+=("${short}:Alias for ${full}")
   done
-  specs+=('1:子命令:->actions')
+  specs+=('1:command:->actions')
 fi
 _arguments -S "${specs[@]}" && return 0
 case $state in
-  actions) _describe '子命令' actions ;;
+  actions) _describe 'command' actions ;;
   hint) [[ $PREFIX != -* ]] && _message "$state_descr" ;;
   value)
     if [[ $words[CURRENT-1] == policy.allow_implicit_invocation ]]; then
       compadd true false
     else
-      _message '配置值'
+      _message 'setting value'
     fi ;;
   library|skills|preferences|servers)
-    # 只读取登记名称，避免在补全时运行 oms list、获取锁或检查项目。
+    # Read names only. Avoid running oms list, acquiring locks, or inspecting projects.
     local -a files
     local -aU names
     local query='keys[]'

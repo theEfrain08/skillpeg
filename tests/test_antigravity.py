@@ -1,4 +1,4 @@
-"""隔离的 Antigravity 桌面项目配置测试。"""
+"""Test isolated Antigravity desktop project settings."""
 
 import json
 import shutil
@@ -17,7 +17,7 @@ class WorkspaceTests(SkillFixture):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
-        self.project = self.base / "Web 项目 #1"
+        self.project = self.base / "Web Project 🚀 #1"
         self.project.mkdir()
         self.other = self.base / "other"
         self.other.mkdir()
@@ -34,7 +34,7 @@ class WorkspaceTests(SkillFixture):
         file = file or self.file
         data = {
             "id": file.stem,
-            "name": "Web 项目",
+            "name": "Web Project 🚀",
             "projectResources": {"resources": list(resources)},
             "environments": {"environments": [{"resources": {"resources": [self.git]}}]},
             "permissionGrants": {"v2Migrated": True},
@@ -54,7 +54,7 @@ class WorkspaceTests(SkillFixture):
         original = self.create(self.git)
         before = self.file.read_bytes()
         self.file.chmod(0o640)
-        self.assertIn("添加工作区目录", self.edit(apply=False))
+        self.assertIn("Add workspace folder", self.edit(apply=False))
         self.assertFalse(self.link.exists())
         self.assertFalse(self.records.exists())
         self.assertEqual(self.file.read_bytes(), before)
@@ -62,13 +62,13 @@ class WorkspaceTests(SkillFixture):
         self.assertEqual(self.file.stat().st_mode & 0o777, 0o640)
         original["projectResources"]["resources"].append(self.library)
         self.assertEqual(json.loads(self.file.read_bytes()), original)
-        self.assertIn("受管", self.status())
-        self.assertIn("受管", self.cli("list", "--project", self.project))
-        self.assertIn("无需更改", self.edit())
+        self.assertIn("managed", self.status())
+        self.assertIn("managed", self.cli("list", "--project", self.project))
+        self.assertIn("No changes needed", self.edit())
         self.file.write_bytes(before)
-        self.assertIn("未添加技能库", self.status())
+        self.assertIn("Library not added", self.status())
         self.edit()
-        self.assertIn("移除受管工作区目录", self.edit("unlink", apply=False))
+        self.assertIn("Remove managed workspace folder", self.edit("unlink", apply=False))
         self.assertTrue(self.link.is_symlink())
         self.assertEqual(json.loads(self.file.read_bytes()), original)
         self.edit("unlink")
@@ -81,7 +81,7 @@ class WorkspaceTests(SkillFixture):
             self.create({"folderUri": self.project.as_uri() + "/"}, library)
             before = self.file.read_bytes()
             self.edit()
-            self.assertIn("已有配置", self.status())
+            self.assertIn("preconfigured", self.status())
             self.edit("unlink")
             self.assertEqual(self.file.read_bytes(), before)
 
@@ -90,16 +90,16 @@ class WorkspaceTests(SkillFixture):
         before = self.file.read_bytes()
         for apply in (False, True):
             output = self.edit(apply=apply)
-            self.assertIn("未匹配项目", output)
-            self.assertIn("在 Antigravity App 中新建项目", output)
-            self.assertIn("重新执行 link", output)
+            self.assertIn("No matching project", output)
+            self.assertIn("Create a project in the Antigravity app", output)
+            self.assertIn("rerun oms link", output)
         manifest = self.project / ".agents/skills.json"
         self.assertFalse(manifest.exists())
         self.assertTrue(self.link.is_symlink())
         self.assertEqual(self.file.read_bytes(), before)
         self.create(self.git)
         self.edit()
-        self.assertIn("受管", self.status())
+        self.assertIn("managed", self.status())
         self.assertEqual(json.loads(manifest.read_bytes())["entries"][0]["include_only"], ["demo"])
         self.assertEqual(self.link.resolve(), self.root / "library/demo")
 
@@ -108,14 +108,14 @@ class WorkspaceTests(SkillFixture):
         self.create(self.git)
         self.create(self.git, file=other)
         before = self.file.read_bytes(), other.read_bytes()
-        self.assertIn("匹配多个项目", self.edit())
-        self.assertIn("匹配多个项目", self.status())
+        self.assertIn("Multiple matching projects:", self.edit())
+        self.assertIn("Multiple matching projects:", self.status())
         self.assertEqual((self.file.read_bytes(), other.read_bytes()), before)
         other.write_text("{")
-        self.assertIn("无法核实", self.edit())
+        self.assertIn("Cannot verify", self.edit())
         other.unlink()
         other.symlink_to(self.file)
-        self.assertIn("无法核实", self.edit())
+        self.assertIn("Cannot verify", self.edit())
         self.assertEqual(self.file.read_bytes(), before[0])
         self.assertTrue(self.link.is_symlink())
 
@@ -153,7 +153,7 @@ class WorkspaceTests(SkillFixture):
         self.cli("unlink", "demo", "--project", self.project, "--forget", "--apply")
         self.assertEqual(self.file.read_bytes(), before)
         self.assertEqual(json.loads(self.records.read_bytes()), {"antigravityWorkspaces": ["example"]})
-        self.assertIn("受管目录待核实", self.cli("links"))
+        self.assertIn("Verify managed folder", self.cli("links"))
 
     def test_partial_forget_prunes_manifest_and_mcp_without_losing_shared_workspace(self):
         self.create(self.git, {"folderUri": self.other.as_uri()})
@@ -164,7 +164,7 @@ class WorkspaceTests(SkillFixture):
         self.cli("link", "extra", "--apply", cwd=self.project)
         self.edit(project=self.other)
         previous = self.file.read_bytes()
-        # 模拟由旧版在第一个项目上登记目录归属。
+        # Simulate a legacy record that assigns folder ownership to the first project.
         registry = json.loads(self.records.read_bytes())
         registry[str(self.project)]["antigravityLibrary"] = registry.pop("antigravityWorkspaces")[0]
         self.records.write_text(json.dumps(registry))
@@ -177,8 +177,8 @@ class WorkspaceTests(SkillFixture):
         self.assertNotIn("antigravityLibrary", entry)
         self.assertEqual(entry["antigravityManifest"]["added"], ["extra"])
         self.assertEqual(entry["skills"], {"extra": {}})
-        self.assertIn("项目路径失效", self.cli("list"))
-        self.assertIn("受管", self.cli("links", "demo", "--project", self.other))
+        self.assertIn("Invalid project path", self.cli("list"))
+        self.assertIn("managed", self.cli("links", "demo", "--project", self.other))
         self.cli("unlink", "extra", "--project", self.project, "--forget", "--apply")
         self.assertEqual(self.file.read_bytes(), previous)
         self.edit("unlink", self.other)
@@ -192,14 +192,14 @@ class WorkspaceTests(SkillFixture):
         before = self.file.read_bytes()
         broken = self.configs / "broken.json"
         broken.write_text("{")
-        self.assertIn("待核实", self.edit("unlink"))
+        self.assertIn("pending review", self.edit("unlink"))
         self.assertEqual(self.file.read_bytes(), before)
         self.assertFalse(self.link.is_symlink())
         self.assertFalse(self.manifest.exists())
         self.assertIn("example", self.cli("links"))
         broken.unlink()
         self.edit()
-        self.assertIn("受管", self.status())
+        self.assertIn("managed", self.status())
         self.edit("unlink")
         self.assertEqual(self.file.read_bytes(), original)
 
@@ -215,11 +215,11 @@ class WorkspaceTests(SkillFixture):
         data = json.loads(self.manifest.read_bytes())
         data["entries"][0]["include_only"] = ["extra"]
         self.manifest.write_text(json.dumps(data))
-        self.assertIn("显式清单缺项", self.status())
-        self.assertNotIn("显式清单缺项", self.cli("links", "extra"))
-        self.assertEqual(self.cli("list").count("双端同步异常 1"), 1)
+        self.assertIn("Missing from manifest", self.status())
+        self.assertNotIn("Missing from manifest", self.cli("links", "extra"))
+        self.assertEqual(self.cli("list").count("Client sync issues: 1"), 1)
         self.cli("link", "extra", "--apply", cwd=self.project)
-        self.assertNotIn("双端同步异常", self.cli("list"))
+        self.assertNotIn("Client sync issues:", self.cli("list"))
         self.link.unlink()
         self.link.write_text("manual")
         self.cli("link", "extra", "--apply", cwd=self.project, fail=True)
@@ -232,12 +232,12 @@ class WorkspaceTests(SkillFixture):
         self.create(self.git)
         self.link.unlink()
         output = self.cli("unlink", "extra", "--apply", cwd=self.project)
-        self.assertIn("未添加技能库", output)
-        self.assertIn("链接缺失", output)
+        self.assertIn("Library not added", output)
+        self.assertIn("Missing link", output)
         self.assertFalse(self.link.is_symlink())
-        self.assertIn("未添加技能库", self.status())
+        self.assertIn("Library not added", self.status())
         self.edit()
-        self.assertNotIn("双端同步异常", self.cli("list"))
+        self.assertNotIn("Client sync issues:", self.cli("list"))
 
     def test_update_reports_all_affected_projects_even_when_current(self):
         self.create(self.git)
@@ -251,11 +251,11 @@ class WorkspaceTests(SkillFixture):
         before = [p.read_bytes() for p in files]
         for args in ((), ("--apply", self.second), ()):
             output = self.cli("update", "demo", *args)
-            self.assertIn("双端同步异常 2", output)
-            self.assertIn("未添加技能库", output)
-            self.assertIn("链接缺失", output)
+            self.assertIn("Client sync issues: 2", output)
+            self.assertIn("Library not added", output)
+            self.assertIn("Missing link", output)
             self.assertEqual(before, [p.read_bytes() for p in files])
-        self.assertIn("已是最新", output)
+        self.assertIn("Up to date", output)
         self.assertTrue((self.link / "agents/openai.yaml").exists())
 
     def test_manual_reference_retains_access_and_is_visible_after_unlink(self):
@@ -267,11 +267,11 @@ class WorkspaceTests(SkillFixture):
         original = self.manifest.read_bytes()
         self.edit()
         before = self.file.read_bytes()
-        self.assertIn("仍可能加载", self.edit("unlink"))
+        self.assertIn("may still load", self.edit("unlink"))
         self.assertFalse(self.link.is_symlink())
         self.assertEqual(self.file.read_bytes(), before)
         self.assertEqual(self.manifest.read_bytes(), original)
-        self.assertIn("手动清单", self.status())
+        self.assertIn("manual Antigravity manifest", self.status())
 
     def test_other_root_manual_references_keep_workspace(self):
         self.create(self.git, {"folderUri": self.other.as_uri()})
@@ -280,14 +280,14 @@ class WorkspaceTests(SkillFixture):
         manual = self.other / ".agents/skills.json"
         manual.parent.mkdir()
         manual.write_text(json.dumps({"entries": [{"path": "~/.agents/library", "include_only": ["custom"]}]}))
-        self.assertIn("手动清单", self.edit("unlink"))
+        self.assertIn("Manual manifest", self.edit("unlink"))
         self.assertEqual(self.file.read_bytes(), before)
         manual.unlink()
         self.edit()
         link = self.other / ".agents/skills/custom"
         link.parent.mkdir()
         link.symlink_to(self.root / "library/demo")
-        self.assertIn("手动链接", self.edit("unlink"))
+        self.assertIn("Manual symlink", self.edit("unlink"))
         self.assertEqual(self.file.read_bytes(), before)
 
     def test_invalid_final_registry_aborts_before_any_write(self):
@@ -304,7 +304,7 @@ sys.argv = ['manage.py', 'link', 'demo', '--apply']
 try:
     manage.main()
 except ValueError as exc:
-    assert '清单登记无效' in str(exc), exc
+    assert 'Invalid Antigravity manifest record' in str(exc), exc
 else:
     raise AssertionError('invalid registry accepted')
 """
@@ -342,7 +342,7 @@ sys.argv = ['manage.py', 'link', 'demo', '--apply']
 try:
     manage.main()
 except ValueError as exc:
-    assert '已被替换' in str(exc), exc
+    assert 'was replaced' in str(exc), exc
 else:
     raise AssertionError('expected a conflict')
 """
@@ -413,10 +413,10 @@ else:
         self.edit()
         expected = {"entries": [{"path": "~/.agents/library", "include_only": ["demo"]}]}
         self.assertEqual(json.loads(manifest.read_bytes()), expected)
-        self.assertIn("已显式列出", self.status())
-        self.assertIn("无需更改", self.edit())
+        self.assertIn("Explicitly listed", self.status())
+        self.assertIn("No changes needed", self.edit())
         manifest.unlink()
-        self.assertIn("缺少显式清单", self.status())
+        self.assertIn("Missing manifest", self.status())
         self.edit()
         self.assertEqual(json.loads(manifest.read_bytes()), expected)
         self.edit("unlink")

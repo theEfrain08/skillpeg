@@ -1,4 +1,4 @@
-"""在临时目录中用两个本地 Git 版本验证 Overrides，无需访问 GitHub。"""
+"""Test overrides against two local Git revisions without contacting GitHub."""
 
 import json
 import os
@@ -112,11 +112,11 @@ class OverridesTests(SkillFixture):
         help_text = self.cli("--help")
         self.assertIn("oms ", help_text)
         self.assertIn("oms mcp link", self.cli("mcp", "link", "--help"))
-        self.assertIn("已被保留", self.cli("remove", "oh-my-skills", fail=True))
+        self.assertIn("reserved", self.cli("remove", "oh-my-skills", fail=True))
         for cmd in ("history", "rollback", "pin", "unpin"):
             self.assertNotIn(cmd, help_text)
         before = self.registry.read_bytes()
-        self.assertIn("将卸载", self.cli("remove", "demo"))
+        self.assertIn("Would uninstall", self.cli("remove", "demo"))
         self.assertEqual(self.registry.read_bytes(), before)
         self.assertTrue((self.skill / "SKILL.md").is_file())
         self.cli("remove", "demo", "--apply")
@@ -128,26 +128,26 @@ class OverridesTests(SkillFixture):
         self.cli("override", "demo", "--set", POLICY, "false")
         self.assertEqual(self.registry.read_bytes(), before)
         self.assertFalse(self.yaml.exists())
-        self.config("--set", POLICY, "false", "--set", DISPLAY, "偏好 A")
+        self.config("--set", POLICY, "false", "--set", DISPLAY, "Preference A")
         self.assertIn("allow_implicit_invocation: false", self.yaml.read_text())
-        self.assertIn("仅手动  Overrides", self.cli("list"))
-        self.assertIn("可更新", self.cli("check"))
+        self.assertIn("Manual  Overrides", self.cli("list"))
+        self.assertIn("Available", self.cli("check"))
         self.assertIn("keep this", self.cli("update", "demo"))
         self.cli("update", "demo", "--apply", self.second)
         for text in [
             "# upstream",
             "keep this",
             "fixture",
-            "偏好 A",
+            "Preference A",
             "allow_implicit_invocation: false",
         ]:
             self.assertIn(text, self.yaml.read_text())
-        self.assertIn("已是最新", self.cli("check"))
+        self.assertIn("Up to date", self.cli("check"))
         self.config("--unset", DISPLAY)
         self.assertIn("Second", self.yaml.read_text())
-        self.config("--set", DISPLAY, "偏好 B", "--unset", POLICY)
+        self.config("--set", DISPLAY, "Preference B", "--unset", POLICY)
         self.assertIn("allow_implicit_invocation: true", self.yaml.read_text())
-        self.assertIn("偏好 B", self.yaml.read_text())
+        self.assertIn("Preference B", self.yaml.read_text())
         self.config("--clear")
         self.assertEqual(self.yaml.read_bytes(), UPSTREAM.encode())
         self.assertEqual(json.loads(self.prefs.read_text()), {})
@@ -157,20 +157,20 @@ class OverridesTests(SkillFixture):
 
     def test_manual_config_remove_and_reinstall(self):
         self.prefs.write_text(json.dumps({"demo": {"interface": {"brand_color": "#ABCDEF"}}}))
-        self.assertIn("Overrides 待应用", self.cli("list"))
+        self.assertIn("Overrides pending", self.cli("list"))
         self.config()
         self.config(
             "--set",
             "interface.default_prompt",
-            "使用 $demo",
+            "Use $demo",
             "--set",
             "interface.short_description",
-            "简述",
+            "Short description",
         )
         self.cli("remove", "demo", "--apply")
         self.assertIn("#ABCDEF", self.cli("overrides", "demo"))
         self.cli("install", "example/demo", ".", "--apply", self.first)
-        for text in ["#ABCDEF", "简述", "$demo"]:
+        for text in ["#ABCDEF", "Short description", "$demo"]:
             self.assertIn(text, self.yaml.read_text())
         self.config("--clear")
         self.assertFalse(self.yaml.parent.exists())
@@ -197,8 +197,8 @@ class OverridesTests(SkillFixture):
         data = json.loads(self.registry.read_text())
         data["demo"]["pinned"] = True
         self.registry.write_text(json.dumps(data))
-        self.assertNotIn("锁定", self.cli("list"))
-        self.assertIn("可更新", self.cli("check"))
+        self.assertNotIn("Pinned", self.cli("list"))
+        self.assertIn("Available", self.cli("check"))
         self.cli("update", "demo", "--apply", self.second)
         self.assertNotIn("pinned", json.loads(self.registry.read_text())["demo"])
 
@@ -278,7 +278,7 @@ else:
                     state,
                     (self.registry.read_bytes(), self.prefs.read_bytes(), self.yaml.read_bytes()),
                 )
-                self.assertIn("校验通过", self.cli("list"))
+                self.assertIn("checks passed", self.cli("list"))
 
     def test_unsafe_yaml_and_damaged_override_base(self):
         self.config("--set", POLICY, "false")
@@ -294,12 +294,12 @@ else:
             self.cli("update", "demo", "--apply", self.git("rev-parse", "HEAD"), fail=True)
             self.assertEqual(before, self.registry.read_bytes())
         self.cli("update", "demo", "--apply", self.second)
-        self.config("--set", DISPLAY, "本地")
+        self.config("--set", DISPLAY, "Local")
         data = json.loads(self.registry.read_text())
         data["demo"]["overrideBase"]["yaml"] = "invalid"
         self.registry.write_text(json.dumps(data))
         self.config("--clear", fail=True)
-        self.assertIn("本地", self.yaml.read_text())
+        self.assertIn("Local", self.yaml.read_text())
 
 
 if __name__ == "__main__":

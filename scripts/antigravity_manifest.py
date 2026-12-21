@@ -1,4 +1,4 @@
-"""为项目明确列出关联的技能，只清理管理器添加的名称和空容器。"""
+"""List linked skills explicitly. Remove only names and empty containers created by the manager."""
 
 from __future__ import annotations
 
@@ -25,13 +25,13 @@ def validate(entry):
             and state.get("created") in ("file", "entries", "entry", "existing")
             and strings(state.get("added"))
             and set(state["added"]) <= entry["skills"].keys(),
-            "projects.json 的 Antigravity 清单登记无效。",
+            "Invalid Antigravity manifest record in projects.json.",
         )
 
 
 def parse(root, raw):
     data = json.loads(raw, object_pairs_hook=unique_keys) if raw is not None else {}
-    error = f"请检查 {root / RELATIVE} 的格式。"
+    error = f"Check the format of {root / RELATIVE}"
     require(isinstance(data, dict) and strings(data.get("exclude", [])), error)
     rows = data.get("entries", [])
     require(isinstance(rows, list), error)
@@ -43,11 +43,11 @@ def parse(root, raw):
             path = path.expanduser()
         if (root / path).resolve() != LIBRARY:
             continue
-        require(library is None, f"{RELATIVE} 中存在多个技能库条目，请先核实。")
+        require(library is None, f"Multiple library entries in {RELATIVE}. Review them first.")
         require(
             strings(row.get("include_only")) and row["include_only"]
             and strings(row.get("exclude", [])),
-            f"{RELATIVE} 的技能库条目缺少有效的显式 include_only，保留原配置。",
+            f"The library entry in {RELATIVE} needs an explicit, valid include_only list. Keeping the original settings.",
         )
         library = row
     return data, library
@@ -57,13 +57,13 @@ def inspect(root):
     try:
         data, row = parse(root, read(root / RELATIVE))
         if row is None:
-            return {}, "缺少显式清单"
-        states = dict.fromkeys(row["include_only"], "已显式列出")
+            return {}, "Missing manifest"
+        states = dict.fromkeys(row["include_only"], "Explicitly listed")
         for name in (*data.get("exclude", []), *row.get("exclude", [])):
-            states[name] = "清单有排除项"
-        return states, "显式清单缺项"
+            states[name] = "Excluded by manifest"
+        return states, "Missing from manifest"
     except (OSError, RuntimeError, ValueError):
-        return {}, "显式清单异常"
+        return {}, "Invalid manifest"
 
 
 def sync(plan, root, entry):
@@ -83,12 +83,12 @@ def sync(plan, root, entry):
         state = {"created": "existing", "added": []}
 
     excluded = wanted & (set(data.get("exclude", [])) | set(row.get("exclude", [])))
-    require(not excluded, f"{file} 已排除关联技能 {sorted(excluded)}，保留原配置。")
+    require(not excluded, f"{file} excludes linked skills {sorted(excluded)}. Keeping the original settings.")
     current = row["include_only"]
     owned = set(state["added"])
     manual = [name for name in current if name not in owned]
     if remaining := sorted(set(manual) - wanted):
-        print("  Antigravity 保留手动清单，仍可能加载", "、".join(remaining))
+        print("  Antigravity: Keeping manual manifest entries. These skills may still load:", ", ".join(remaining))
     added = sorted(wanted - set(manual))
     if wanted:
         entry[KEY] = {"created": state["created"], "added": added}
@@ -96,13 +96,13 @@ def sync(plan, root, entry):
         return
     if manual or added:
         row["include_only"] = manual + added
-        print("  Antigravity include_only", "、".join(row["include_only"]))
+        print("  Antigravity include_only", ", ".join(row["include_only"]))
     else:
         require(
             state["created"] != "existing" and row == {"path": SOURCE, "include_only": current},
-            f"{file} 的技能库条目已修改，保留原配置。",
+            f"Library entry in {file} was modified. Keeping the original settings.",
         )
-        print("  移除 Antigravity 受管技能库清单条目")
+        print("  Remove managed Antigravity library entry from the manifest")
         data["entries"].remove(row)
         if not data["entries"] and state["created"] in ("file", "entries"):
             del data["entries"]

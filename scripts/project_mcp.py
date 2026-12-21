@@ -1,4 +1,4 @@
-"""按项目合并两种远程 MCP 配置。只登记自己写入的条目摘要，不保存客户端配置。"""
+"""Merge project MCP settings for both clients. Store hashes of managed entries, never client settings."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ CLIENTS = {
 
 
 def validate_url(url):
-    msg = "请使用公开的 HTTPS 服务地址或本机 HTTP 地址，不含账号、密码、查询参数或片段。"
+    msg = "Use public HTTPS or local HTTP without credentials, query parameters, or fragments."
     require(isinstance(url, str) and not re.search(r"[\s\x00-\x1f\\?#]", url), msg)
     try:
         parsed = urlsplit(url)
@@ -50,7 +50,7 @@ def definitions():
     items = optional_map(SERVERS)
     for name, spec in items.items():
         valid_name(name)
-        require(isinstance(spec, dict) and set(spec) == {"url"}, f"MCP {name} 仅支持 url。")
+        require(isinstance(spec, dict) and set(spec) == {"url"}, f"MCP server {name} supports only the url field.")
         validate_url(spec["url"])
     return items
 
@@ -60,12 +60,12 @@ def configure(args):
     name = valid_name(args.name)
     if args.operation == "set":
         items[name] = {"url": validate_url(args.url)}
-        print("设置 MCP", name, args.url)
+        print("Set MCP server", name, args.url)
     else:
-        require(name in items, f"未定义 MCP {name}。")
+        require(name in items, f"Undefined MCP server: {name}")
         del items[name]
-        print("删除 MCP 定义", name)
-    print("仅变更本机定义，项目配置不会随之改写。")
+        print("Remove MCP definition", name)
+    print("Only local definitions change. Project settings stay unchanged.")
     if args.apply:
         write_json(SERVERS, items)
 
@@ -77,7 +77,7 @@ def toml():
     try:
         import tomlkit
     except ImportError as exc:
-        raise ValueError(f"编辑 Codex MCP 需要 tomlkit，请检查 {lib}。") from exc
+        raise ValueError(f"Editing Codex MCP settings requires tomlkit. Check {lib}") from exc
     return tomlkit
 
 
@@ -88,19 +88,19 @@ def parse(client, raw):
         try:
             doc = parser.parse(text)
         except (parser.exceptions.TOMLKitError, ValueError) as exc:
-            raise ValueError("Codex TOML 无法解析。") from exc
+            raise ValueError("Could not parse Codex TOML.") from exc
     else:
         doc = json.loads(text, object_pairs_hook=unique_keys) if raw is not None else {}
     key = CLIENTS[client][1]
     require(
         isinstance(doc, MutableMapping) and isinstance(doc.get(key, {}), MutableMapping),
-        f"{client} 的 {key} 必须是映射。",
+        f"{key} in {client} must be a mapping.",
     )
     return doc
 
 
 def fingerprint(record):
-    # TOML 表的注释也由用户维护。相邻表引起的尾部空白不计入摘要。
+    # Include user comments in the digest, ignoring trailing space introduced by adjacent tables.
     if hasattr(record, "as_string"):
         text = record.trivia.comment + "\n" + record.as_string().rstrip()
     else:
@@ -119,18 +119,18 @@ def matches(record, url, client):
 
 def state(record, owner, url, client):
     if record is None:
-        return "缺失"
+        return "Missing"
     if owner != "external" and fingerprint(record) != owner:
-        return "已改动"
+        return "Modified"
     if not url:
-        return "定义缺失"
+        return "Missing definition"
     if not matches(record, url, client):
-        return "地址或状态不符"
-    return "已有配置" if owner == "external" else "正常"
+        return "URL or status mismatch"
+    return "Preconfigured" if owner == "external" else "OK"
 
 
 def edit(client, raw, project, names, urls, operation):
-    """按客户端一次合并全部变更。现有同址条目只引用，不接管。"""
+    """Merge once per client. Reuse matching entries without taking ownership."""
     _, key, field = CLIENTS[client]
     doc = parse(client, raw)
     original = doc.unwrap() if client == "codex" else deepcopy(doc)
@@ -146,33 +146,33 @@ def edit(client, raw, project, names, urls, operation):
         owned = owner and owner != "external"
         record = servers.get(name)
         if name in servers:
-            require(isinstance(record, MutableMapping), f"{client} MCP {name} 格式冲突。")
+            require(isinstance(record, MutableMapping), f"Conflicting format for {client} MCP server {name}.")
         intact = owned and record is not None and fingerprint(record) == owner
         if operation == "unlink":
             if intact:
-                print(f"  {client} 删除受管 MCP {name}")
+                print(f"  {client}: Remove managed MCP server {name}")
                 del servers[name]
                 changed = True
             elif record is not None:
-                print(f"  {client} 保留已有或已改动的 MCP {name}")
+                print(f"  {client}: Keep preconfigured or modified MCP server {name}")
             continue
         url = urls[name]
         if operation == "sync" and owner == "external" and record is None:
-            raise ValueError(f"{client} 原有 MCP {name} 已缺失，未接管。")
+            raise ValueError(f"The preconfigured {client} MCP server {name} is missing. Refusing to take ownership.")
         if record is not None and not intact:
             require(
                 not owned and matches(record, url, client),
-                f"{client} MCP {name} 已改动或与定义冲突，未覆盖。",
+                f"{client} MCP server {name} changed or conflicts with the definition. Keeping it unchanged.",
             )
             owners[client] = "external"
-            print(f"  {client} 沿用已有 MCP {name}")
+            print(f"  {client}: Reuse existing MCP server {name}")
         elif not intact or record.get(field) != url:
-            print(f"  {client} {'更新' if intact else '添加'} MCP {name} → {url}")
+            print(f"  {client}: {'Update' if intact else 'Add'} MCP server {name} → {url}")
             servers[name] = {field: url}
             owners[client] = fingerprint(servers[name])
             changed = True
         else:
-            print(f"  {client} MCP {name} 已同步")
+            print(f"  {client}: MCP server {name} is in sync")
     if not changed:
         return raw
     if not servers and client in containers:
@@ -187,13 +187,13 @@ def edit(client, raw, project, names, urls, operation):
         output = (json.dumps(doc, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
         expected = doc
     check = parse(client, output)
-    require(check == expected, f"{client} 配置无法无损写入。")
-    # 避免编辑复杂 TOML 表时意外改变其他服务或无关配置。
+    require(check == expected, f"Cannot save the {client} configuration without data loss.")
+    # Check that edits to complex TOML tables preserve other services and unrelated settings.
     for view in (original, expected):
         section = view.get(key, {})
         for name in names:
             section.pop(name, None)
         if not section:
             view.pop(key, None)
-    require(original == expected, f"{client} 的其他配置发生变化，已停止。")
+    require(original == expected, f"Other {client} settings changed. Stopping.")
     return output
