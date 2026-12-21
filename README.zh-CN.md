@@ -5,11 +5,25 @@
 [![Tests](https://github.com/theEfrain08/oh-my-skills/actions/workflows/tests.yml/badge.svg)](https://github.com/theEfrain08/oh-my-skills/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-用一条 `oms` 命令管理 Codex 和 Antigravity 的 Skills。常用技能全局安装，项目专用技能放进共享库，按需关联到各个项目。每个技能只保存一份，更新后所有关联项目都能使用新版本。
+Oh My Skills（`oms`）是一个面向 Codex 和 Antigravity 桌面端的个人技能管理工具。常用技能全局安装，项目专用技能放进共享库，按需关联到各个项目。每个技能只保存一份，更新后所有关联项目都能使用新版本。
 
 - **预览变更**　安装和更新会展示差异，应用时指定审核过的完整提交哈希。
 - **保留个人配置**　可以单独设置显示名称、默认提示词和触发策略，更新时自动合并。
 - **共用项目清单**　为 Codex 建立软链接，为 Antigravity 维护显式清单。MCP 服务需要单独启用。
+
+## 客户端兼容性
+
+以桌面端为主要工作流。下表的 CLI 说明依据官方发现路径，不代表已经完成端到端验证。
+
+| 客户端 | 技能和项目 MCP 的发现方式 |
+| --- | --- |
+| Codex 桌面端和 CLI | 都读取全局技能目录和 `oms link` 创建的项目软链接。使用 Codex CLI 时，从项目内启动；加载项目 MCP 设置前需信任项目。 |
+| Antigravity 桌面端 | 先在 App 中添加项目。`oms link` 会维护库对应的工作区文件夹和项目技能清单。 |
+| Antigravity CLI（`agy`） | 读取相同的全局技能目录、项目技能清单和项目 MCP 文件。目前 `oms` 只有匹配到桌面端项目时才会生成新的 Antigravity 技能清单。仅用 CLI 的项目，运行 `oms link` 不会完成全部配置。 |
+
+已通过桌面端关联的项目，可从同一项目根目录启动 `agy`，用 `/skills` 和 `/mcp` 核对实际加载结果。CLI 专用目录里的同名技能可能覆盖共享版本。`agents/openai.yaml` 的触发策略仅适用于 Codex。
+
+官方说明：[Codex Skills](https://learn.chatgpt.com/docs/build-skills)、[Codex 项目配置](https://learn.chatgpt.com/docs/config-file/config-basic)、[Antigravity 发现规则](https://antigravity.google/docs/customization-discovery/)和 [Antigravity MCP](https://antigravity.google/docs/mcp/?tab=cli)。
 
 ## 安装
 
@@ -61,7 +75,7 @@ Antigravity 需要在桌面应用中预先添加相同的项目根目录。匹�
 | `oms links` | 核对软链接、Antigravity 清单和 MCP 配置 |
 | `oms chk` | 检测上游更新 |
 | `oms up --all` | 预览批量更新，生成可逐项核对的应用命令 |
-| `oms override SKILL --set policy.allow_implicit_invocation false` | 预览将技能改为仅手动触发 |
+| `oms override SKILL --set policy.allow_implicit_invocation false` | 预览将技能在 Codex 中设为仅手动触发 |
 | `oms mcp list` | 查看本机服务定义及项目启用情况 |
 | `oms unlink SKILL` | 预览解除当前项目关联 |
 

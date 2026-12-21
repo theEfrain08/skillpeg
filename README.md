@@ -5,11 +5,25 @@ English · [Simplified Chinese](README.zh-CN.md)
 [![Tests](https://github.com/theEfrain08/oh-my-skills/actions/workflows/tests.yml/badge.svg)](https://github.com/theEfrain08/oh-my-skills/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Manage skills for Codex and Antigravity with one CLI. Install everyday skills globally and keep project-specific skills in a shared library. Each skill has one local copy. Update it once and every linked project gets the new version.
+Oh My Skills (`oms`) is a personal tool for managing skills in the Codex and Antigravity desktop apps. Install everyday skills globally and keep project-specific skills in a shared library. Each skill has one local copy. Update it once and every linked project gets the new version.
 
 - **Preview changes.** Review the diff before installing or updating a skill, then apply the exact commit you reviewed.
 - **Keep personal settings.** Override display names, default prompts, and invocation policies. Updates reapply your overrides.
 - **Share project selections.** A single list drives Codex symlinks and the explicit Antigravity manifest. Enable MCP servers separately when needed.
+
+## Client compatibility
+
+The desktop apps are the reference workflow. The CLI notes below describe documented discovery paths, not a full end-to-end compatibility claim.
+
+| Client | How it finds skills and project MCP |
+| --- | --- |
+| Codex desktop and CLI | Both use the global skills folder and the project symlinks created by `oms link`. Start Codex CLI in the project and trust it before relying on project MCP settings. |
+| Antigravity desktop | Add the project in the app first. `oms link` then maintains both the library workspace folder and the project's skills manifest. |
+| Antigravity CLI (`agy`) | Reads the same global skills folder, project skills manifest, and project MCP file. Today `oms` only generates a new Antigravity skills manifest when it finds a matching desktop project. A CLI-only checkout is not fully set up by `oms link`. |
+
+For example, if you already linked a project through the desktop workflow, launch `agy` from that same root and use `/skills` and `/mcp` to verify what it actually loads. A same-named skill in a CLI-specific directory can override the shared copy. The invocation-policy override in `agents/openai.yaml` is Codex-specific.
+
+Discovery references: [Codex skills](https://learn.chatgpt.com/docs/build-skills), [Codex project configuration](https://learn.chatgpt.com/docs/config-file/config-basic), [Antigravity discovery](https://antigravity.google/docs/customization-discovery/), and [Antigravity MCP](https://antigravity.google/docs/mcp/?tab=cli).
 
 ## Installation
 
@@ -61,7 +75,7 @@ For Antigravity, add the same project root in the desktop app. Linking gives the
 | `oms links` | Check symlinks, Antigravity manifests, and MCP settings |
 | `oms chk` | Check upstream versions |
 | `oms up --all` | Preview batch updates and print the command to apply reviewed versions |
-| `oms override SKILL --set policy.allow_implicit_invocation false` | Preview a change to manual invocation only |
+| `oms override SKILL --set policy.allow_implicit_invocation false` | Preview a Codex-only manual invocation setting |
 | `oms mcp list` | Show local server definitions and the projects using them |
 | `oms unlink SKILL` | Preview unlinking a skill from the current project |
 
