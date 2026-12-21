@@ -251,7 +251,7 @@ export function planMcp(
 ): string[] {
   if (operation !== 'unlink') {
     for (const name of names)
-      ensure(servers[name], `Undefined MCP server: ${name}. Add a URL with skillpeg mcp set first.`)
+      ensure(servers[name], `Undefined MCP server: ${name}. Add a URL with sp mcp set first.`)
   }
   const configs: string[] = []
   for (const client of clients) {

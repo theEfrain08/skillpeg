@@ -13,7 +13,7 @@ import { loadSkills } from './skills.ts'
 import { ensure, message, registryText, validName } from './store.ts'
 
 const program = new Command()
-  .name('skillpeg')
+  .name('sp')
   .version(metadata.version)
   .description(
     'SkillPeg · Install once. Link anywhere.\nManage skills, project links, personal overrides and MCP servers.',
@@ -50,7 +50,7 @@ program
   .command('install <OWNER/REPO> <PATH>')
   .alias('i')
   .description('Install from GitHub. Use . for the repository root')
-  .option('--library', 'Install on demand for use with skillpeg link')
+  .option('--library', 'Install on demand for use with sp link')
   .option('--ref <REF>', 'Initial branch, tag or commit. Updates follow the default branch', 'HEAD')
   .option('--apply <COMMIT>', 'Full 40-character commit hash from the reviewed preview')
   .action((repo, path, opts) => run((ctx) => stage(ctx, { repo, path }, opts)))
@@ -182,6 +182,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error('skillpeg failed:', message(error))
+  console.error('sp failed:', message(error))
   process.exitCode = 1
 })

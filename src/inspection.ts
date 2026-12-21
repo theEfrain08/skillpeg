@@ -82,7 +82,7 @@ export function reportUpdate(registry: Registry, name: string): void {
   if (!paths.length) return
   const issues = new Inspection(registry).issues(paths, name)
   console.log(`${name}  Linked projects: ${paths.length}  Client sync issues: ${issues.length}`)
-  for (const issue of issues) console.log(' ', issue, 'Check the project and rerun skillpeg link.')
+  for (const issue of issues) console.log(' ', issue, 'Check the project and rerun sp link.')
 }
 
 export function showMcp(): void {

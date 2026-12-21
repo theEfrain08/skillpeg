@@ -172,7 +172,7 @@ export function planLibrary(plan: Plan, path: string, registry: Registry, linkin
   if (!workspace) {
     if (active && error === noProject) {
       console.log(
-        `  Antigravity: ${error}. Client sync is incomplete. Create a project in the Antigravity app, add the folder ${path}, then rerun skillpeg link.`,
+        `  Antigravity: ${error}. Client sync is incomplete. Create a project in the Antigravity app, add the folder ${path}, then rerun sp link.`,
       )
     } else if (active || owners.size) {
       console.log(`  Antigravity: ${error}. Keeping desktop settings and folder records pending review.`)
@@ -186,7 +186,7 @@ export function planLibrary(plan: Plan, path: string, registry: Registry, linkin
       console.log('  Add workspace folder', scopes.library)
       save(plan, workspace, true)
       owners.add(workspace.id)
-    } else console.log('  Antigravity: Library not added. Rerun skillpeg link for the remaining links.')
+    } else console.log('  Antigravity: Library not added. Rerun sp link for the remaining links.')
     return
   }
   if (!owners.has(workspace.id)) return

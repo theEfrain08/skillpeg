@@ -33,7 +33,7 @@ function planLinks(
     const state = linkState(path, name)
     if (!linking && !selected.has(name)) {
       if (state !== 'OK')
-        console.log('  Remaining link', name, state, 'Check the project and rerun skillpeg link.')
+        console.log('  Remaining link', name, state, 'Check the project and rerun sp link.')
       continue
     }
     const link = checked(skillLink(path, name))
@@ -46,7 +46,7 @@ function planLinks(
     if (linking) {
       ensure(
         data[name]?.scope === 'library',
-        `${name} is not registered as an on-demand skill. Use skillpeg install --library or skillpeg scope ${name} library first.`,
+        `${name} is not registered as an on-demand skill. Use sp install --library or sp scope ${name} library first.`,
       )
       if (selected.has(name) || missing) verify(data, name)
       if (missing) {
@@ -80,7 +80,7 @@ export function changeLinks(
   if (options.forget) {
     ensure(options.project, 'Specify --project to forget a stale record.')
     path = expand(options.project)
-    ensure(!present(path), 'The project still exists. Use skillpeg unlink to remove the link.')
+    ensure(!present(path), 'The project still exists. Use sp unlink to remove the link.')
   } else path = projectRoot(options.project ?? '.')
   console.log('Project', path)
   const entry = (registry.projects[path] ??= { skills: Object.create(null) })
@@ -102,7 +102,7 @@ export function changeLinks(
     const manifest = entry.antigravityManifest
     if (manifest) manifest.added = manifest.added.filter((n) => entry.skills[n])
     if (registry.workspaces.size)
-      console.log('  Keep the managed workspace ID. Use skillpeg links to check remaining references.')
+      console.log('  Keep the managed workspace ID. Use sp links to check remaining references.')
   } else {
     planLibrary(plan, path, registry, linking)
     const file = join(path, relativeManifest)

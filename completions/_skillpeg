@@ -14,6 +14,7 @@ local fields='(policy.allow_implicit_invocation interface.display_name interface
 specs=('(- *)'{-h,--help}'[Show help]')
 
 if (( CURRENT == 2 )); then
+  specs+=('(- *)'{-V,--version}'[Show version]')
   actions=(
     'list:List local skills' 'links:Check project links' 'link:Link on-demand skills'
     'unlink:Unlink project skills' 'scope:Change scope (global or on-demand)' 'mcp:Manage project MCP servers'
@@ -91,7 +92,7 @@ case $state in
       _message 'setting value'
     fi ;;
   library|skills|preferences|servers)
-    # Read names only. Avoid running skillpeg list, acquiring locks, or inspecting projects.
+    # Read names only. Avoid running sp list, acquiring locks, or inspecting projects.
     local -a files
     local -aU names
     local query='keys[]'

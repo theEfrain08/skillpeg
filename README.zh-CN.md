@@ -27,31 +27,43 @@ SkillPeg 目前只通过 GitHub 分发，尚未发布到 npm，请保留命令�
 
 - 添加 `--preview` 可先查看安装目录和上游提交。
 - 首次安装时可添加 `--dir PATH` 指定长期保留的目录。默认位置为 `~/.local/share/skillpeg`。
-- 添加 `--zsh` 可安装 Oh My Zsh 补全。补全技能名和服务名需要 `jq`。使用普通 Zsh 时，请在 `compinit` 前加入 `fpath=("$HOME/.agents/skills/skillpeg/completions" $fpath)`。
+- 添加 `--zsh` 可为 `sp` 和 `skillpeg` 安装 Oh My Zsh 补全。补全技能名和服务名需要 `jq`。使用普通 Zsh 时，请在 `compinit` 前加入 `fpath=("$HOME/.agents/skills/skillpeg/completions" $fpath)`。
 
-运行 `skillpeg list` 验证安装。如果终端找不到命令，请将 `export PATH="$HOME/.local/bin:$PATH"` 加入 shell 启动文件并打开新会话。
+运行 `sp ls` 验证安装。短命令 `sp` 和全名 `skillpeg` 运行的是同一个程序。如果终端找不到命令，请将 `export PATH="$HOME/.local/bin:$PATH"` 加入 shell 启动文件并打开新会话。
 
 ### 已有安装
 
-安装器会通过全局技能链接找到并复用现有仓库，包括自定义目录。安装器会核对远程来源，只对工作区干净的 `main` 分支做快进更新。遇到本地改动或文件冲突时会停止。安装后也可以用 `skillpeg self-update` 预览管理器更新，用 `skillpeg self-update --apply` 应用。
+安装器会通过全局技能链接找到并复用现有仓库，包括自定义目录。安装器会核对远程来源，只对工作区干净的 `main` 分支做快进更新。遇到本地改动或文件冲突时会停止。安装后也可以用 `sp self-update` 预览管理器更新，用 `sp self-update --apply` 应用。
 
-从 Oh My Skills 迁移时，四份本地配置和已安装的技能都会保留。安装器会更换旧的全局技能链接，识别并保留原有的 `oms` 命令和 Zsh 补全。新安装使用 `skillpeg`。新版无需 Python 环境。清理旧环境前，请先运行 `skillpeg list`、`skillpeg links` 和 `skillpeg mcp list` 核对结果。
+已有安装可直接运行上方任一 GitHub 命令升级。安装器会保留已安装的技能和四份本地配置，移除由它创建的旧命令 `oms` 和补全 `_oms`。如果之前启用过 Oh My Zsh 补全，升级时会自动为 `sp` 添加补全。请将脚本中的 `oms` 换成 `sp`，并打开新的 Zsh 会话。其他工具的同名文件和链接会原样保留。
+
+如果升级后按 Tab 仍使用旧补全，可在当前 Zsh 会话中运行以下命令刷新缓存。
+
+```zsh
+autoload -Uz _sp _skillpeg
+compdef _sp sp
+compdef _skillpeg skillpeg
+[[ ${_comps[oms]-} == _oms ]] && compdef -d oms
+compdump
+```
+
+从 Oh My Skills 迁移时，安装器还会更换全局技能链接。清理旧 Python 环境前，请先运行 `sp ls`、`sp links` 和 `sp mcp list` 核对结果。
 
 ## 在项目中使用
 
 将 `OWNER/REPO` 换成 GitHub 仓库，将 `PATH` 换成仓库内含有 `SKILL.md` 的目录。仓库根目录用 `.` 表示。先检查预览，再将 `COMMIT` 换成预览中完整的 40 位提交哈希。
 
 ```sh
-skillpeg install OWNER/REPO PATH --library
-skillpeg install OWNER/REPO PATH --library --apply COMMIT
+sp install OWNER/REPO PATH --library
+sp install OWNER/REPO PATH --library --apply COMMIT
 ```
 
 如需全局安装，在两条命令里都去掉 `--library`。按需安装后，进入目标项目，将 `SKILL` 换成安装好的技能名。
 
 ```sh
-skillpeg link SKILL
-skillpeg link SKILL --apply
-skillpeg list --project
+sp link SKILL
+sp link SKILL --apply
+sp list --project
 ```
 
 Codex 通过项目软链接发现技能。使用 Antigravity 时，请先在桌面应用里添加同一个项目根目录。建立关联后，该工作区可以访问整个共享库。项目 `.agents/skills.json` 中的 `include_only` 会逐项列出要加载的技能。如果没有匹配的桌面项目，SkillPeg 仍可创建 Codex 链接。之后在 Antigravity 中添加项目并重复关联命令即可补全配置。
@@ -60,18 +72,18 @@ Codex 通过项目软链接发现技能。使用 Antigravity 时，请先在桌�
 
 | 命令 | 用途 |
 | --- | --- |
-| `skillpeg ls` | 按作用域查看技能，核对本地文件、触发策略和关联数量 |
-| `skillpeg links` | 检查项目软链接、工作区目录、技能清单和 MCP 状态 |
-| `skillpeg chk` | 对比上游默认分支，检查技能更新 |
-| `skillpeg up --all` | 预览批量更新，生成锁定到已审阅提交的应用命令 |
-| `skillpeg scope SKILL library` | 预览将全局技能移入共享库 |
-| `skillpeg override SKILL --set policy.allow_implicit_invocation false` | 预览将技能设为仅在 Codex 中手动触发 |
-| `skillpeg overrides SKILL` | 查看更新和重装时保留的个人设置 |
-| `skillpeg mcp list` | 查看本地服务定义和启用项目，不连接服务 |
-| `skillpeg unlink SKILL` | 预览解除当前项目的技能关联 |
-| `skillpeg remove SKILL` | 预览卸载技能并保留个人设置 |
+| `sp ls` | 按作用域查看技能，核对本地文件、触发策略和关联数量 |
+| `sp links` | 检查项目软链接、工作区目录、技能清单和 MCP 状态 |
+| `sp chk` | 对比上游默认分支，检查技能更新 |
+| `sp up --all` | 预览批量更新，生成锁定到已审阅提交的应用命令 |
+| `sp scope SKILL library` | 预览将全局技能移入共享库 |
+| `sp override SKILL --set policy.allow_implicit_invocation false` | 预览将技能设为仅在 Codex 中手动触发 |
+| `sp overrides SKILL` | 查看更新和重装时保留的个人设置 |
+| `sp mcp list` | 查看本地服务定义和启用项目，不连接服务 |
+| `sp unlink SKILL` | 预览解除当前项目的技能关联 |
+| `sp remove SKILL` | 预览卸载技能并保留个人设置 |
 
-更改技能的命令默认先预览。检查后再加 `--apply` 执行。安装和更新技能还需要提供已审阅的提交哈希或批量版本清单。别名、MCP 配置、恢复与冲突处理见 [SKILL.md](SKILL.md) 和 `skillpeg --help`。
+更改技能的命令默认先预览。检查后再加 `--apply` 执行。安装和更新技能还需要提供已审阅的提交哈希或批量版本清单。别名、MCP 配置、恢复与冲突处理见 [SKILL.md](SKILL.md) 和 `sp --help`。
 
 ## 客户端发现方式
 
@@ -92,7 +104,8 @@ Codex 通过项目软链接发现技能。使用 Antigravity 时，请先在桌�
 | `~/.agents/skills/` 和 `~/.agents/library/` | 全局技能和按需技能 |
 | `~/.agents/skills.json` 和 `~/.agents/overrides.json` | 版本记录和个人覆盖设置 |
 | `~/.agents/projects.json` 和 `~/.agents/mcp.json` | 项目关联、托管记录和 MCP 服务定义 |
-| `~/.agents/skills/skillpeg` 和 `~/.local/bin/skillpeg` | 指向仓库和已构建 CLI 的软链接 |
+| `~/.agents/skills/skillpeg` | 指向 SkillPeg 仓库的软链接 |
+| `~/.local/bin/sp` 和 `~/.local/bin/skillpeg` | 两个命令均指向同一个已构建的 CLI |
 
 项目内的 `.agents/skills/`、`.agents/skills.json`、`.agents/mcp_config.json` 和 `.codex/config.toml` 可能包含本地路径或服务地址。SkillPeg 会保留各项目已有的 Git 忽略规则。请勿在服务地址里填写凭据。
 

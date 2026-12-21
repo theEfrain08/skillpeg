@@ -20,8 +20,8 @@ import {
 
 test('aliases preserve previews and reserved names', (t) => {
   const f = fixture(t)
-  assert.match(f.cli('--help'), /skillpeg /)
-  assert.match(f.cli('mcp', 'link', '--help'), /skillpeg mcp link/)
+  assert.match(f.cli('--help'), /sp /)
+  assert.match(f.cli('mcp', 'link', '--help'), /sp mcp link/)
   assert.equal(f.cli('ls'), f.cli('list'))
   assert.equal(f.cli('chk'), f.cli('check'))
   for (const name of ['skillpeg', 'oh-my-skills', '../escape', 'a--b'])
@@ -305,7 +305,7 @@ test('batch preview pins exact versions across scopes even after upstream moves'
   const preview = f.cli('up', '--all')
   assert.match(preview, /diff --git/)
   const command = preview.trim().split('\n').at(-1)!.split(' ')
-  assert.deepEqual(command, ['skillpeg', 'update', '--all', '--apply', `demo=${target},extra=${target}`])
+  assert.deepEqual(command, ['sp', 'update', '--all', '--apply', `demo=${target},extra=${target}`])
   assert.deepEqual(snapshot(...files), before)
   write(version, 'newer')
   f.commit()
@@ -324,7 +324,7 @@ test('one modified skill does not prevent a reviewed update for another', (t) =>
   write(join(f.skill, 'local'), 'keep')
   const preview = f.fail('update', '--all')
   assert.match(preview, /Skipping demo/)
-  assert.ok(preview.includes('skillpeg update --all --apply extra=' + target))
+  assert.ok(preview.includes('sp update --all --apply extra=' + target))
   assert.match(f.fail('up', '--all', '--apply', `demo=${target},extra=${target}`), /Updated: 1/)
   assert.equal(text(join(f.skill, 'local')), 'keep')
 })

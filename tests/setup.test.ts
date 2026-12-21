@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readlinkSync,
   realpathSync,
@@ -17,13 +18,20 @@ import { executable, json, repo, sandbox, snapshot, text, write } from './fixtur
 function installation(t: TestContext) {
   const f = sandbox(t)
   const skill = join(f.root, 'skills/skillpeg')
-  const bin = join(f.home, '.local/bin/skillpeg')
-  const completion = join(f.home, '.oh-my-zsh/custom/completions/_skillpeg')
+  const bin = join(f.home, '.local/bin/sp')
+  const fullBin = join(dirname(bin), 'skillpeg')
+  const completion = join(f.home, '.oh-my-zsh/custom/completions/_sp')
+  const fullCompletion = join(dirname(completion), '_skillpeg')
+  const oldBin = join(dirname(bin), 'oms')
+  const oldCompletion = join(dirname(completion), '_oms')
   const checkout = join(f.home, '.local/share/skillpeg')
   const setup = (...args: string[]) => f.run(f.home, 0, executable, 'setup', ...args)
   const fail = (...args: string[]) => f.run(f.home, 1, executable, 'setup', ...args, '--apply')
-  return { ...f, skill, bin, completion, checkout, setup, fail }
+  return { ...f, skill, bin, fullBin, completion, fullCompletion, oldBin, oldCompletion, checkout, setup, fail }
 }
+
+// A dangling shortcut still occupies its name and must count as present.
+const missing = (path: string) => !lstatSync(path, { throwIfNoEntry: false })
 
 function offline(t: TestContext) {
   const f = installation(t)
@@ -55,8 +63,11 @@ test('local setup preview, repeat setup, and optional completions never rewrite 
   f.setup('--apply')
   assert.equal(realpathSync(f.skill), repo)
   assert.equal(realpathSync(f.bin), executable)
-  assert.ok(!existsSync(f.completion))
+  assert.equal(realpathSync(f.fullBin), executable)
+  assert.ok(missing(f.completion) && missing(f.fullCompletion))
   assert.match(f.run(f.home, 0, f.bin, 'ls'), /skillpeg  Manager/)
+  assert.equal(f.run(f.home, 0, f.bin, 'ls'), f.run(f.home, 0, f.fullBin, 'list'))
+  assert.match(f.run(f.home, 0, f.bin, '--help'), /^Usage: sp /)
   const files = ['skills.json', 'overrides.json', 'projects.json', 'mcp.json'].map((file) =>
     join(f.root, file),
   )
@@ -65,9 +76,10 @@ test('local setup preview, repeat setup, and optional completions never rewrite 
   write(files[3], '{ }')
   const before = snapshot(...files)
   f.setup('--apply', '--zsh')
-  assert.equal(realpathSync(f.completion), join(repo, 'completions/_skillpeg'))
+  assert.equal(realpathSync(f.completion), join(repo, 'completions/_sp'))
+  assert.equal(realpathSync(f.fullCompletion), join(repo, 'completions/_skillpeg'))
   assert.deepEqual(snapshot(...files), before)
-  assert.ok(!existsSync(join(f.home, '.local/bin/oms')))
+  assert.ok(missing(f.oldBin) && missing(f.oldCompletion))
 })
 
 test('conflicts and foreign registries abort before creating links', (t) => {
@@ -85,40 +97,76 @@ test('conflicts and foreign registries abort before creating links', (t) => {
   assert.ok(!existsSync(f.bin) && !existsSync(f.skill))
 })
 
-test('legacy migration recognizes only known command and completion targets', (t) => {
+test('legacy migration retires recognized command and completion links', (t) => {
   const f = installation(t)
   const legacy = join(f.root, 'skills/oh-my-skills')
-  const command = join(dirname(f.bin), 'oms')
-  const tab = join(dirname(f.completion), '_oms')
-  for (const path of [legacy, command, tab]) mkdirSync(dirname(path), { recursive: true })
+  for (const path of [legacy, f.oldBin, f.oldCompletion]) mkdirSync(dirname(path), { recursive: true })
   symlinkSync(repo, legacy)
-  symlinkSync(join(repo, '.venv/bin/oms'), command)
-  symlinkSync(join(legacy, 'completions/_oms'), tab)
-  const original = readlinkSync(command)
-  assert.match(f.setup(), /Upgrade command symlink/)
-  assert.equal(readlinkSync(command), original)
+  symlinkSync(join(repo, '.venv/bin/oms'), f.oldBin)
+  symlinkSync(join(legacy, 'completions/_oms'), f.oldCompletion)
+  const original = readlinkSync(f.oldBin)
+  assert.match(f.setup(), /Remove obsolete symlink/)
+  assert.equal(readlinkSync(f.oldBin), original)
   f.setup('--apply')
-  assert.equal(realpathSync(command), executable)
-  assert.equal(realpathSync(tab), join(repo, 'completions/_oms'))
-  assert.ok(!existsSync(legacy) && existsSync(f.completion))
+  assert.ok(missing(legacy) && missing(f.oldBin) && missing(f.oldCompletion))
+  assert.equal(realpathSync(f.completion), join(repo, 'completions/_sp'))
   f.setup('--apply')
-  assert.match(f.run(f.home, 0, command, 'ls'), /Manager/)
+  assert.match(f.run(f.home, 0, f.bin, 'ls'), /Manager/)
 })
 
-test('legacy scripts are migrated but unrelated commands are never taken over', (t) => {
+test('a Node installation without a legacy skill link upgrades both shortcuts on repeat setup', (t) => {
+  const f = installation(t)
+  f.setup('--apply', '--zsh')
+  unlinkSync(f.bin)
+  unlinkSync(f.completion)
+  symlinkSync(executable, f.oldBin)
+  symlinkSync(join(repo, 'completions/_oms'), f.oldCompletion)
+  const preview = f.setup()
+  for (const path of [f.oldBin, f.oldCompletion, f.bin, f.completion]) assert.ok(preview.includes(path))
+  assert.ok(missing(f.bin) && missing(f.completion))
+  assert.equal(readlinkSync(f.oldBin), executable)
+  assert.equal(readlinkSync(f.oldCompletion), join(repo, 'completions/_oms'))
+  f.setup('--apply')
+  assert.equal(realpathSync(f.bin), executable)
+  assert.equal(realpathSync(f.completion), join(repo, 'completions/_sp'))
+  assert.ok(missing(f.oldBin) && missing(f.oldCompletion))
+  assert.doesNotMatch(f.setup(), /Create symlink|Remove obsolete symlink/)
+})
+
+test('a completion conflict stops the entire migration before removing shortcuts', (t) => {
+  const f = installation(t)
+  mkdirSync(dirname(f.oldBin), { recursive: true })
+  symlinkSync(executable, f.oldBin)
+  write(f.completion, 'custom completion')
+  symlinkSync(join(repo, 'completions/_oms'), f.oldCompletion)
+  assert.match(f.fail(), /Target already exists/)
+  assert.equal(text(f.completion), 'custom completion')
+  assert.equal(readlinkSync(f.oldBin), executable)
+  assert.equal(readlinkSync(f.oldCompletion), join(repo, 'completions/_oms'))
+  assert.ok(missing(f.bin) && missing(f.skill))
+})
+
+test('legacy scripts are retired but unrelated files and symlinks are preserved', (t) => {
   const f = installation(t)
   const legacy = join(f.root, 'skills/oh-my-skills')
-  const command = join(dirname(f.bin), 'oms')
   mkdirSync(dirname(legacy), { recursive: true })
-  mkdirSync(dirname(command), { recursive: true })
+  mkdirSync(dirname(f.oldBin), { recursive: true })
   symlinkSync(repo, legacy)
-  symlinkSync(join(legacy, 'scripts/manage.py'), command)
+  symlinkSync(join(legacy, 'scripts/manage.py'), f.oldBin)
   f.setup('--apply')
-  assert.equal(realpathSync(command), executable)
-  unlinkSync(command)
-  write(command, 'unrelated')
+  assert.ok(missing(f.oldBin))
+  write(f.oldBin, 'unrelated')
+  mkdirSync(dirname(f.oldCompletion), { recursive: true })
+  symlinkSync('other-completion', f.oldCompletion)
   f.setup('--apply')
-  assert.equal(text(command), 'unrelated')
+  assert.equal(text(f.oldBin), 'unrelated')
+  assert.equal(readlinkSync(f.oldCompletion), 'other-completion')
+  assert.ok(missing(f.completion))
+  unlinkSync(f.oldBin)
+  symlinkSync('other-tool', f.oldBin)
+  f.setup('--apply', '--zsh')
+  assert.equal(readlinkSync(f.oldBin), 'other-tool')
+  assert.equal(readlinkSync(f.oldCompletion), 'other-completion')
 })
 
 test('offline one-command install, self-update, repair and fast-forward', (t) => {
@@ -128,7 +176,8 @@ test('offline one-command install, self-update, repair and fast-forward', (t) =>
   f.bootstrap(0, '--zsh')
   assert.equal(realpathSync(f.skill), f.checkout)
   assert.equal(realpathSync(f.bin), join(f.checkout, 'dist/skillpeg.cjs'))
-  assert.equal(realpathSync(f.completion), join(f.checkout, 'completions/_skillpeg'))
+  assert.equal(realpathSync(f.completion), join(f.checkout, 'completions/_sp'))
+  assert.equal(realpathSync(f.fullCompletion), join(f.checkout, 'completions/_skillpeg'))
   const first = f.git(f.checkout, 'rev-parse', 'HEAD')
   const prefs = join(f.root, 'overrides.json')
   write(prefs, '{"example": {}}')
@@ -139,8 +188,10 @@ test('offline one-command install, self-update, repair and fast-forward', (t) =>
   f.run(f.home, 0, f.bin, 'self-update', '--apply')
   assert.equal(f.git(f.checkout, 'rev-parse', 'HEAD'), target)
   unlinkSync(f.bin)
+  unlinkSync(f.completion)
   rmSync(join(f.checkout, 'dist'), { recursive: true })
   f.bootstrap(0)
+  assert.equal(realpathSync(f.completion), join(f.checkout, 'completions/_sp'))
   assert.match(f.run(f.home, 0, f.bin, 'list'), /Manager/)
   assert.equal(text(prefs), '{"example": {}}')
 })
@@ -196,7 +247,7 @@ test('migrating a checkout from the old GitHub URL preserves the installed check
   )
   assert.equal(f.git(oldRepo, 'rev-parse', 'origin/main'), target)
   assert.equal(realpathSync(f.skill), oldRepo)
-  assert.equal(realpathSync(alias), realpathSync(f.bin))
+  assert.ok(missing(alias))
   assert.equal(text(prefs), before)
-  assert.equal(f.run(f.home, 0, alias, '--version').trim(), json(join(repo, 'package.json')).version)
+  assert.equal(f.run(f.home, 0, f.bin, '--version').trim(), json(join(repo, 'package.json')).version)
 })

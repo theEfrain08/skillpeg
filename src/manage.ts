@@ -237,7 +237,7 @@ export async function updateAll(context: Context, apply?: string): Promise<void>
       const [name, commit, ...extra] = item.split('=')
       ensure(
         !extra.length && sha.test(commit),
-        'Use the full command from the skillpeg update --all preview.',
+        'Use the full command from the sp update --all preview.',
       )
       registeredSkill(data, name)
       ensure(!targets.has(name), `Skill ${name} was specified more than once.`)
@@ -276,7 +276,7 @@ export async function updateAll(context: Context, apply?: string): Promise<void>
   )
   if (updates.length && !apply) {
     console.log('After reviewing the diff, run this command to apply only the listed versions.')
-    console.log('skillpeg update --all --apply ' + updates.join(','))
+    console.log('sp update --all --apply ' + updates.join(','))
   }
   if (failed) process.exitCode = 1
 }
