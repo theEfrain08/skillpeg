@@ -6,10 +6,11 @@ import hashlib
 import io
 import json
 import re
-import sys
 from copy import deepcopy
 
-from skill_store import LIB
+from ruamel.yaml import YAML, YAMLError
+from ruamel.yaml.scalarstring import DoubleQuotedScalarString
+from ruamel.yaml.tokens import AliasToken, TagToken
 
 FIELDS = (
     "policy.allow_implicit_invocation",
@@ -71,15 +72,6 @@ def digest(settings):
 
 def merge(text, settings):
     """Preserve upstream fields and comments. Reject YAML aliases that could affect other fields."""
-    if str(LIB) not in sys.path:
-        sys.path.insert(0, str(LIB))
-    try:
-        from ruamel.yaml import YAML, YAMLError
-        from ruamel.yaml.scalarstring import DoubleQuotedScalarString
-        from ruamel.yaml.tokens import AliasToken, TagToken
-    except ImportError as exc:
-        raise ValueError(f"Overrides require ruamel.yaml. Check {LIB}") from exc
-
     yaml = YAML(typ="rt", pure=True)
     yaml.preserve_quotes = True
     yaml.width = 4096

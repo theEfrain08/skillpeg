@@ -5,13 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import sys
 from collections.abc import MutableMapping
 from copy import deepcopy
 from urllib.parse import urlsplit
 
-from skill_store import (
-    LIB,
+import tomlkit
+
+from .skill_store import (
     SERVERS,
     optional_map,
     require,
@@ -70,24 +70,12 @@ def configure(args):
         write_json(SERVERS, items)
 
 
-def toml():
-    lib = str(LIB)
-    if lib not in sys.path:
-        sys.path.insert(0, lib)
-    try:
-        import tomlkit
-    except ImportError as exc:
-        raise ValueError(f"Editing Codex MCP settings requires tomlkit. Check {lib}") from exc
-    return tomlkit
-
-
 def parse(client, raw):
     text = raw.decode("utf-8") if raw is not None else ""
     if client == "codex":
-        parser = toml()
         try:
-            doc = parser.parse(text)
-        except (parser.exceptions.TOMLKitError, ValueError) as exc:
+            doc = tomlkit.parse(text)
+        except (tomlkit.exceptions.TOMLKitError, ValueError) as exc:
             raise ValueError("Could not parse Codex TOML.") from exc
     else:
         doc = json.loads(text, object_pairs_hook=unique_keys) if raw is not None else {}
@@ -178,10 +166,10 @@ def edit(client, raw, project, names, urls, operation):
     if not servers and client in containers:
         created = containers.pop(client)
         del doc[key]
-        if created == "file" and not doc and (client != "codex" or not toml().dumps(doc).strip()):
+        if created == "file" and not doc and (client != "codex" or not tomlkit.dumps(doc).strip()):
             return None
     if client == "codex":
-        output = toml().dumps(doc).encode()
+        output = tomlkit.dumps(doc).encode()
         expected = doc.unwrap()
     else:
         output = (json.dumps(doc, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()

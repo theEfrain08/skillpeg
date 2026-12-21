@@ -8,7 +8,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-MANAGER = Path(__file__).resolve().parents[1]
 POLICY = "policy.allow_implicit_invocation"
 DISPLAY = "interface.display_name"
 UPSTREAM = """# upstream
@@ -37,12 +36,7 @@ class SkillFixture(unittest.TestCase):
             path.write_text("{}")
         self.skill = self.root / "skills/demo"
         self.yaml = self.skill / "agents/openai.yaml"
-        self.script = MANAGER / "scripts/manage.py"
         (self.root / "skills/oh-my-skills").mkdir(parents=True)
-        deps = Path.home() / ".agents/.oh-my-skills/lib"
-        if deps.is_dir():
-            (self.root / ".oh-my-skills").mkdir()
-            (self.root / ".oh-my-skills/lib").symlink_to(deps)
         self.repo = self.root / "remote"
         self.repo.mkdir()
         self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home))
@@ -70,7 +64,7 @@ class SkillFixture(unittest.TestCase):
 
     def cli(self, *args, fail=False, cwd=None):
         result = subprocess.run(
-            [sys.executable, "-B", self.script, *args],
+            [sys.executable, "-B", "-m", "oh_my_skills.manage", *args],
             check=False,
             cwd=cwd or self.root,
             env=self.env,
@@ -90,10 +84,10 @@ class SkillFixture(unittest.TestCase):
                 sys.executable,
                 "-B",
                 "-c",
-                "import manage; print(manage.tree_id(manage.LIBRARY / 'extra'))",
+                "from oh_my_skills import manage; print(manage.tree_id(manage.LIBRARY / 'extra'))",
             ],
             env=self.env,
-            cwd=self.script.parent,
+            cwd=self.root,
             text=True,
         ).strip()
         index["extra"] = dict(index["demo"], scope="library", tree=tree, hash=tree, path="extra")
@@ -244,15 +238,14 @@ class OverridesTests(SkillFixture):
         state = self.registry.read_bytes(), self.prefs.read_bytes(), self.yaml.read_bytes()
         code = """
 import sys
-sys.path.insert(0, str(sys.argv[1]))
-import manage
+from oh_my_skills import manage
 real_write = manage.write_json
 def fail(path, data):
     if path == manage.REGISTRY:
         raise OSError('test')
     real_write(path, data)
 manage.write_json = fail
-sys.argv = ['manage.py', *sys.argv[2:]]
+sys.argv = ['oms', *sys.argv[1:]]
 try:
     manage.main()
 except OSError as exc:
@@ -268,7 +261,7 @@ else:
         ]:
             with self.subTest(command=args[0]):
                 subprocess.run(
-                    [sys.executable, "-B", "-c", code, self.script.parent, *args],
+                    [sys.executable, "-B", "-c", code, *args],
                     cwd=self.root,
                     env=self.env,
                     check=True,

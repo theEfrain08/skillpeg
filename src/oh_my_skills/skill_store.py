@@ -16,7 +16,6 @@ OVERRIDES = ROOT / "overrides.json"
 PROJECTS = ROOT / "projects.json"
 SERVERS = ROOT / "mcp.json"
 SELF = "oh-my-skills"
-LIB = ROOT / f".{SELF}" / "lib"
 SCOPES = {"global": SKILLS, "library": LIBRARY}
 
 

@@ -1,0 +1,18 @@
+[project]
+name = "oh-my-skills"
+version = "0.1.0"
+description = "Manage skills and project MCP settings for Codex and Antigravity."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+dependencies = [
+    "ruamel.yaml==0.19.1",
+    "tomlkit==0.13.3",
+]
+
+[project.scripts]
+oms = "oh_my_skills.manage:cli"
+
+[build-system]
+requires = ["uv_build==0.11.6"]
+build-backend = "uv_build"

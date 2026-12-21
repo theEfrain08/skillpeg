@@ -8,11 +8,11 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-import antigravity_manifest as manifest
-import antigravity_workspace as antigravity
-import project_mcp as mcp
-from project_files import Plan, check_git_tracking, checked, project_root, read
-from skill_store import (
+from . import antigravity_manifest as manifest
+from . import antigravity_workspace as antigravity
+from . import project_mcp as mcp
+from .project_files import Plan, check_git_tracking, checked, project_root, read
+from .skill_store import (
     LIBRARY,
     PROJECTS,
     json_bytes,

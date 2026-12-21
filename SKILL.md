@@ -155,10 +155,10 @@ Review local differences before proceeding. Investigate renamed or missing upstr
 
 ## Manager installation and testing
 
-The manager lives in its own Git checkout. See [README.md](README.md) for installation and updates. `~/.agents/skills/oh-my-skills` links to the checkout. Personal data stays under `~/.agents/`. The command `~/.local/bin/oms` points to `~/.agents/skills/oh-my-skills/scripts/manage.py`.
+The manager lives in its own Git checkout. See [README.md](README.md) for installation and updates. `~/.agents/skills/oh-my-skills` links to the checkout. Personal data stays under `~/.agents/`. The command `~/.local/bin/oms` links to the checkout’s `.venv/bin/oms`. It runs without activating the environment and preserves the current project directory.
 
 Zsh completes commands, options, and arguments. Press Tab after `oms mcp ` for subcommands, `oms update ` for managed names, or `oms link ` for on-demand names. Multi-select excludes names already entered. `--project` completes directories.
 
 Oh My Zsh loads `completions/_oms` through `~/.oh-my-zsh/custom/completions/_oms`. Name completion reads local registries with `jq` offline. In an existing Zsh session after first setup, run `autoload -Uz _oms && compdef _oms oms`.
 
-Restore missing `ruamel.yaml` and `tomlkit` dependencies with `uv pip install --target ~/.agents/.oh-my-skills/lib -r ~/.agents/skills/oh-my-skills/requirements.txt`. Run `python3 -B -m unittest discover -s ~/.agents/skills/oh-my-skills/tests` for offline tests in temporary directories.
+The project declares its CLI and dependencies in `pyproject.toml` and locks versions in `uv.lock`. To restore the environment, run `uv sync --locked` from the checkout. To install or migrate the command symlink, preview `python3 install.py` and apply with `python3 install.py --apply`. Include `--zsh` in both commands for Oh My Zsh. Run `uv run --locked python -B -m unittest discover -s tests` from the checkout for isolated tests.

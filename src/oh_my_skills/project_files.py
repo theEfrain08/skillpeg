@@ -9,7 +9,7 @@ import subprocess
 from contextlib import ExitStack
 from pathlib import Path
 
-from skill_store import ROOT, require, write_bytes
+from .skill_store import ROOT, require, write_bytes
 
 
 def git(root, *args):

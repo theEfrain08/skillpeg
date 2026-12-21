@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from project_files import read
-from skill_store import LIBRARY, require, unique_keys
+from .project_files import read
+from .skill_store import LIBRARY, require, unique_keys
 
 KEY = "antigravityManifest"
 RELATIVE = ".agents/skills.json"

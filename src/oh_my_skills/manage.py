@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Manage global and on-demand skills, project links, and remote MCP servers."""
 
 from __future__ import annotations
@@ -17,11 +16,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-import project_mcp as mcp
-import skill_overrides as overrides
-import skill_projects as projects
-from skill_list import Item, Listing
-from skill_store import (
+from ruamel.yaml import YAML, YAMLError
+
+from . import project_mcp as mcp
+from . import skill_overrides as overrides
+from . import skill_projects as projects
+from .skill_list import Item, Listing
+from .skill_store import (
     LIBRARY,
     OVERRIDES,
     REGISTRY,
@@ -251,13 +252,6 @@ def trigger(folder):
     path = folder / "agents/openai.yaml"
     if not path.exists():
         return "Auto"
-    try:
-        lib = str(overrides.LIB)
-        if lib not in sys.path:
-            sys.path.insert(0, lib)
-        from ruamel.yaml import YAML, YAMLError
-    except ImportError:
-        return "Unknown policy"
     try:
         obj = YAML(typ="safe", pure=True).load(path.read_text()) or {}
         policy = obj.get("policy", {})
@@ -802,8 +796,12 @@ def main():
         os.close(fd)
 
 
-if __name__ == "__main__":
+def cli():
     try:
-        sys.exit(main())
+        return main()
     except (ValueError, KeyError, TypeError, OSError, subprocess.TimeoutExpired) as exc:
         sys.exit(f"oms failed: {exc}")
+
+
+if __name__ == "__main__":
+    sys.exit(cli())

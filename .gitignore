@@ -9,7 +9,6 @@ __pycache__/
 .env.*
 /.agents/
 /.codex/
-/.oh-my-skills/
 /.skill-work-*/
 /skills.json
 /projects.json

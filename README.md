@@ -27,12 +27,11 @@ Discovery references: [Codex skills](https://learn.chatgpt.com/docs/build-skills
 
 ## Installation
 
-Use macOS or Linux with Git and Python 3.9 or later. The commands below use [uv](https://docs.astral.sh/uv/) to install dependencies in a dedicated directory. Zsh name completion also requires `jq`.
+Use macOS or Linux with Git, Python 3.9 or later, and [uv](https://docs.astral.sh/uv/). Zsh name completion also requires `jq`. Choose a permanent location for the checkout, then preview the installation.
 
 ```sh
 git clone https://github.com/theEfrain08/oh-my-skills.git
 cd oh-my-skills
-uv pip install --target ~/.agents/.oh-my-skills/lib -r requirements.txt
 python3 install.py
 ```
 
@@ -46,7 +45,12 @@ oms list
 
 If a new terminal cannot find `oms`, add the `export` line to your shell startup file. For plain Zsh, add `fpath=("$HOME/.agents/skills/oh-my-skills/completions" $fpath)` before `compinit`.
 
-The installer links `~/.agents/skills/oh-my-skills` to your checkout and creates the `~/.local/bin/oms` command. Keep the checkout in place. The installer initializes missing `skills.json` and `overrides.json` files, stops on conflicting paths, and preserves existing settings on subsequent runs.
+The preview writes nothing. With `--apply`, the installer checks for conflicts and runs `uv sync --locked` to install the manager and its locked dependencies in the checkout's `.venv/`. It verifies that the command runs before creating these symlinks and initializing any missing `skills.json` and `overrides.json` files.
+
+- `~/.agents/skills/oh-my-skills` points to the checkout.
+- `~/.local/bin/oms` points to `.venv/bin/oms` in the checkout. Run it from any project without activating the environment.
+
+Keep the checkout in place. Reinstalling preserves your settings and stops on unrelated files or links at the same paths.
 
 ## Try it in a project
 
@@ -90,24 +94,26 @@ The repository contains the manager, its instructions, completions, and tests. C
 | `~/.agents/skills/`, `~/.agents/library/` | Global and on-demand skills |
 | `~/.agents/skills.json`, `~/.agents/overrides.json` | Version records and personal settings |
 | `~/.agents/projects.json`, `~/.agents/mcp.json` | Project links and MCP server definitions |
-| `~/.agents/.oh-my-skills/lib/` | Python dependencies for the manager |
+| `.venv/` in the checkout | CLI and Python dependencies managed by uv and ignored by Git |
 
 Project files under `.agents/skills/`, along with `.agents/skills.json`, `.agents/mcp_config.json`, and `.codex/config.toml`, may contain local paths or server URLs. Configure ignore rules in each project as appropriate. `oms` leaves Git ignore settings alone.
 
-`oms up --all` updates managed skills only. To update the manager itself, run these commands in the checkout. The symlinks use the checked-out version immediately.
+**Migrating an older installation?** If your `oms` symlink points to `scripts/manage.py`, run `python3 install.py` and then `python3 install.py --apply` after pulling, before the first `oms list`. The installer upgrades that link. Once `oms list` and `oms mcp list` work, you can remove `~/.agents/.oh-my-skills/` after checking it contains only the old dependencies. The installer leaves that directory alone.
+
+`oms up --all` updates managed skills only. To update the manager, run these commands from the checkout. The editable installation picks up source edits immediately.
 
 ```sh
 git pull --ff-only
-uv pip install --target ~/.agents/.oh-my-skills/lib -r requirements.txt
+uv sync --locked
 oms list
 ```
 
 ## Development and testing
 
-The CLI starts in `scripts/manage.py`. The skill's display metadata lives in `agents/openai.yaml`, and Zsh completions live in `completions/_oms`. After installing dependencies, run the suite from the repository root.
+`pyproject.toml` declares dependencies and the `oms` entry point. Commit `uv.lock` alongside dependency changes. The CLI lives in `src/oh_my_skills/manage.py`, skill metadata in `agents/openai.yaml`, and Zsh completions in `completions/_oms`. Run the suite from the checkout without installing global links.
 
 ```sh
-python3 -B -m unittest discover -s tests
+uv run --locked python -B -m unittest discover -s tests
 ```
 
 Tests use temporary home directories and local Git repositories. They require no GitHub credentials. The completion test skips itself if Zsh or jq is missing.

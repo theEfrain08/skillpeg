@@ -9,9 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-import antigravity_manifest as manifest
-from project_files import checked, read
-from skill_store import LIBRARY, require, unique_keys
+from . import antigravity_manifest as manifest
+from .project_files import checked, read
+from .skill_store import LIBRARY, require, unique_keys
 
 RESOURCE = {"folderUri": LIBRARY.as_uri()}
 NO_PROJECT = "No matching project"

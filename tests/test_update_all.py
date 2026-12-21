@@ -69,7 +69,7 @@ class BatchUpdateTests(SkillFixture):
         original = self.registry.read_bytes()
         for args in [(), ("demo", "--all"), ("--all", "demo")]:
             result = subprocess.run(
-                [sys.executable, "-B", self.script, "update", *args],
+                [sys.executable, "-B", "-m", "oh_my_skills.manage", "update", *args],
                 env=self.env, cwd=self.root, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 2)

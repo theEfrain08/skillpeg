@@ -550,15 +550,14 @@ class ProjectTests(SkillFixture):
     def fail_registry_write(self, *args):
         code = """
 import sys
-sys.path.insert(0,sys.argv[1])
-import manage, project_files
+from oh_my_skills import manage, project_files
 real = project_files.write_bytes
 def fail(path, *args):
     if path.name == 'projects.json':
         raise OSError('expected')
     real(path, *args)
 project_files.write_bytes = fail
-sys.argv = ['manage.py', *sys.argv[2:], '--apply']
+sys.argv = ['oms', *sys.argv[1:], '--apply']
 try:
     manage.main()
 except OSError as exc:
@@ -567,7 +566,7 @@ else:
     raise AssertionError('no failure')
 """
         subprocess.run(
-            [sys.executable, "-B", "-c", code, self.script.parent, *args],
+            [sys.executable, "-B", "-c", code, *args],
             cwd=self.project,
             env=self.env,
             check=True,

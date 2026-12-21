@@ -27,12 +27,11 @@ Oh My Skills（`oms`）是一个面向 Codex 和 Antigravity 桌面端的个人�
 
 ## 安装
 
-面向 macOS 和 Linux。需要 Git、Python 3.9 或更高版本。下面使用 [uv](https://docs.astral.sh/uv/) 将依赖装到管理器专用目录。Zsh 名称补全另需 `jq`。
+适用于 macOS 和 Linux。需要 Git、Python 3.9 或更高版本以及 [uv](https://docs.astral.sh/uv/)。Zsh 名称补全另需 `jq`。在准备长期保留仓库的位置运行以下命令，先预览安装计划。
 
 ```sh
 git clone https://github.com/theEfrain08/oh-my-skills.git
 cd oh-my-skills
-uv pip install --target ~/.agents/.oh-my-skills/lib -r requirements.txt
 python3 install.py
 ```
 
@@ -46,7 +45,12 @@ oms list
 
 如果新终端找不到 `oms`，把上面的 `export` 加到 shell 启动文件。普通 Zsh 可在运行 `compinit` 前添加 `fpath=("$HOME/.agents/skills/oh-my-skills/completions" $fpath)`。
 
-安装脚本将 `~/.agents/skills/oh-my-skills` 链接到本地仓库，并创建 `~/.local/bin/oms` 命令入口。请保留仓库目录。首次安装会初始化缺失的 `skills.json` 和 `overrides.json`。遇到同名入口冲突时会停止，重复安装会保留已有配置。
+预览不会写入文件。加上 `--apply` 后，安装脚本会先检查路径冲突，再运行 `uv sync --locked`，在仓库的 `.venv/` 中安装管理器和锁定版本的依赖。验证命令可运行后，脚本会创建以下软链接，并且只初始化缺失的 `skills.json` 和 `overrides.json`。
+
+- `~/.agents/skills/oh-my-skills` 指向本地仓库。
+- `~/.local/bin/oms` 指向仓库的 `.venv/bin/oms`。可以在任何项目里直接运行，无需激活虚拟环境。
+
+请保留本地仓库。重复安装会保留个人设置，遇到无关的同名文件或链接会停止。
 
 ## 从一个项目开始
 
@@ -90,24 +94,26 @@ Antigravity 需要在桌面应用中预先添加相同的项目根目录。匹�
 | `~/.agents/skills/`、`~/.agents/library/` | 全局和按需技能 |
 | `~/.agents/skills.json`、`~/.agents/overrides.json` | 版本记录和个人配置 |
 | `~/.agents/projects.json`、`~/.agents/mcp.json` | 项目关联和 MCP 服务定义 |
-| `~/.agents/.oh-my-skills/lib/` | 管理器的 Python 依赖 |
+| 仓库内的 `.venv/` | 由 uv 管理的命令入口和 Python 依赖，Git 会忽略此目录 |
 
 项目中的 `.agents/skills/`、`.agents/skills.json`、`.agents/mcp_config.json` 和 `.codex/config.toml` 可能包含本机路径或服务地址。请按项目需要配置忽略规则，`oms` 不修改项目的 Git 忽略设置。
 
-`oms up --all` 只更新受管技能。更新管理器本身时，在本地仓库执行以下命令。软链接会直接使用检出的版本。
+**从旧版迁移**　如果原来的 `oms` 链接指向 `scripts/manage.py`，拉取代码后在首次运行 `oms list` 前依次执行 `python3 install.py` 和 `python3 install.py --apply`。安装脚本会升级旧链接。验证 `oms list` 和 `oms mcp list` 正常后，确认 `~/.agents/.oh-my-skills/` 只含旧版依赖即可删除该目录。安装脚本不会自动删除它。
+
+`oms up --all` 只更新受管技能。更新管理器时，在仓库根目录运行以下命令。项目以可编辑模式安装，修改源码会直接生效。
 
 ```sh
 git pull --ff-only
-uv pip install --target ~/.agents/.oh-my-skills/lib -r requirements.txt
+uv sync --locked
 oms list
 ```
 
 ## 开发与测试
 
-`scripts/manage.py` 是 CLI 入口，`agents/openai.yaml` 定义 Skill 显示信息，`completions/_oms` 提供 Zsh 补全。安装依赖后，在仓库根目录运行测试。
+`pyproject.toml` 声明依赖和 `oms` 命令入口，`uv.lock` 固定解析结果。变更依赖时请一并提交锁文件。CLI 源码位于 `src/oh_my_skills/manage.py`，`agents/openai.yaml` 定义 Skill 显示信息，`completions/_oms` 提供 Zsh 补全。在仓库根目录运行以下命令即可测试，无需先安装全局链接。
 
 ```sh
-python3 -B -m unittest discover -s tests
+uv run --locked python -B -m unittest discover -s tests
 ```
 
 测试使用临时主目录和本地 Git 仓库模拟上游，无需 GitHub 凭据。缺少 Zsh 或 jq 时会跳过补全测试。

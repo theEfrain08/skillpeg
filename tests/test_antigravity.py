@@ -293,14 +293,13 @@ class WorkspaceTests(SkillFixture):
     def test_invalid_final_registry_aborts_before_any_write(self):
         code = """
 import sys
-sys.path.insert(0, sys.argv[1])
-import manage, skill_projects
+from oh_my_skills import manage, skill_projects
 sync = skill_projects.manifest.sync
 def inject(plan, root, entry):
     sync(plan, root, entry)
     entry['antigravityManifest']['added'].append('stale')
 skill_projects.manifest.sync = inject
-sys.argv = ['manage.py', 'link', 'demo', '--apply']
+sys.argv = ['oms', 'link', 'demo', '--apply']
 try:
     manage.main()
 except ValueError as exc:
@@ -311,7 +310,7 @@ else:
         self.create(self.git)
         original = self.file.read_bytes()
         result = subprocess.run(
-            [sys.executable, "-B", "-c", code, self.script.parent],
+            [sys.executable, "-B", "-c", code],
             cwd=self.project, env=self.env, capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -322,11 +321,10 @@ else:
     def test_rollback_keeps_concurrent_replacement(self):
         code = """
 import sys
-sys.path.insert(0, sys.argv[1])
-import manage, project_files
+from oh_my_skills import manage, project_files
 from pathlib import Path
-link = Path(sys.argv[2])
-replacement = sys.argv[3]
+link = Path(sys.argv[1])
+replacement = sys.argv[2]
 write = project_files.write_bytes
 def inject(path, *args):
     if path.name == 'projects.json':
@@ -338,7 +336,7 @@ def inject(path, *args):
         raise OSError('simulated registry error')
     write(path, *args)
 project_files.write_bytes = inject
-sys.argv = ['manage.py', 'link', 'demo', '--apply']
+sys.argv = ['oms', 'link', 'demo', '--apply']
 try:
     manage.main()
 except ValueError as exc:
@@ -350,7 +348,7 @@ else:
         original = self.file.read_bytes()
         for replacement in ("file", "symlink"):
             result = subprocess.run(
-                [sys.executable, "-B", "-c", code, self.script.parent, self.link, replacement],
+                [sys.executable, "-B", "-c", code, self.link, replacement],
                 cwd=self.project, env=self.env, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -367,11 +365,10 @@ else:
     def test_concurrent_client_edit_survives_apply_and_rollback(self):
         code = """
 import sys
-sys.path.insert(0, sys.argv[1])
-import manage, project_files
+from oh_my_skills import manage, project_files
 from pathlib import Path
-desktop = Path(sys.argv[2])
-stage = sys.argv[3]
+desktop = Path(sys.argv[1])
+stage = sys.argv[2]
 real = project_files.Plan.apply
 write = project_files.write_bytes
 def apply(self):
@@ -386,7 +383,7 @@ def inject(path, *args):
     write(path, *args)
 project_files.Plan.apply = apply
 project_files.write_bytes = inject
-sys.argv = ['manage.py', 'link', 'demo', '--apply']
+sys.argv = ['oms', 'link', 'demo', '--apply']
 try:
     manage.main()
 except ValueError as exc:
@@ -397,7 +394,7 @@ else:
         for stage in ("before", "after"):
             self.create(self.git)
             result = subprocess.run(
-                [sys.executable, "-B", "-c", code, self.script.parent, self.file, stage],
+                [sys.executable, "-B", "-c", code, self.file, stage],
                 cwd=self.project, env=self.env, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
