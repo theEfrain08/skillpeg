@@ -23,7 +23,7 @@ npx --yes github:theEfrain08/skillpeg
 pnpx github:theEfrain08/skillpeg
 ```
 
-The GitHub address is required. SkillPeg is distributed through this repository and has no npm release. Both commands run the [installer](bin/skillpeg.mjs), which checks out `main`, installs the dependencies locked in `package-lock.json` with npm, builds the CLI, and links it into `~/.local/bin`. The checkout survives package manager cache cleanup.
+The GitHub address is required. SkillPeg is distributed through this repository and has no npm release. Both commands run the [installer](bin/skillpeg.mjs), which checks out `main` with its prebuilt CLI (`dist/`), requires no `npm ci` or `node_modules` on end-user machines, and links `sp` and `skillpeg` into `~/.local/bin`. The checkout survives package manager cache cleanup.
 
 - Append `--preview` to inspect the checkout location and upstream revision before installing.
 - Append `--dir PATH` to choose a permanent location on first install. The default is `~/.local/share/skillpeg`.
@@ -106,6 +106,7 @@ A client-specific copy can take precedence. Invocation overrides in `agents/open
 | `~/.agents/projects.json` and `~/.agents/mcp.json` | Project links, ownership records and MCP definitions |
 | `~/.agents/skills/skillpeg` | Link to the SkillPeg checkout |
 | `~/.local/bin/sp` and `~/.local/bin/skillpeg` | Both commands link to the same bundled CLI |
+| `~/.cache/skillpeg/` | Disposable content-addressed Git object and stat cache (respects `XDG_CACHE_HOME`) |
 
 Project links and files under `.agents/skills/`, `.agents/skills.json`, `.agents/mcp_config.json` and `.codex/config.toml` can contain local paths or server URLs. SkillPeg leaves project Git ignore rules alone. Keep credentials out of server URLs.
 
@@ -120,7 +121,7 @@ node dist/skillpeg.cjs setup --zsh --apply
 
 The first two commands build the CLI, check TypeScript and run tests in disposable homes with local Git repositories. Zsh completion tests require Zsh and jq. The last two commands preview and install links from this checkout without fetching from GitHub.
 
-Edit [src/cli.ts](src/cli.ts) and the modules in `src/`, then run `npm run build` to refresh `dist/skillpeg.cjs`. Keep the lockfile in sync with dependency changes. Git ignores `node_modules/` and `dist/`. The source package includes a dependency-free JavaScript launcher so both package runners can start before the TypeScript build.
+Edit [src/cli.ts](src/cli.ts) and the modules in `src/`, then run `npm run build` to refresh `dist/`. Commit updated `dist/` artifacts together with source changes; Git ignores `node_modules/`. End users run the prebuilt `dist/` directly without installing dev dependencies.
 
 ## License
 

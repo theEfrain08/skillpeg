@@ -23,7 +23,7 @@ npx --yes github:theEfrain08/skillpeg
 pnpx github:theEfrain08/skillpeg
 ```
 
-SkillPeg 目前只通过 GitHub 分发，尚未发布到 npm，请保留命令中的仓库地址。两条命令都会运行[安装脚本](bin/skillpeg.mjs)，拉取 `main` 分支，用 npm 按 `package-lock.json` 安装依赖，构建 CLI 并将命令链接到 `~/.local/bin`。清理包管理器缓存后仍可正常使用。
+SkillPeg 目前只通过 GitHub 分发，尚未发布到 npm，请保留命令中的仓库地址。两条命令都会运行[安装脚本](bin/skillpeg.mjs)，浅克隆 `main` 分支中已预构建的 CLI（`dist/`），无需在用户机器上安装 `node_modules` 或执行 `npm ci`，直接将 `sp` 和 `skillpeg` 链接到 `~/.local/bin`。清理包管理器缓存后仍可正常使用。
 
 - 添加 `--preview` 可先查看安装目录和上游提交。
 - 首次安装时可添加 `--dir PATH` 指定长期保留的目录。默认位置为 `~/.local/share/skillpeg`。
@@ -106,6 +106,7 @@ Codex 通过项目软链接发现技能。使用 Antigravity 时，请先在桌�
 | `~/.agents/projects.json` 和 `~/.agents/mcp.json` | 项目关联、托管记录和 MCP 服务定义 |
 | `~/.agents/skills/skillpeg` | 指向 SkillPeg 仓库的软链接 |
 | `~/.local/bin/sp` 和 `~/.local/bin/skillpeg` | 两个命令均指向同一个已构建的 CLI |
+| `~/.cache/skillpeg/` | 可随时清理的内容寻址 Git 对象与文件状态缓存（遵循 `XDG_CACHE_HOME`） |
 
 项目内的 `.agents/skills/`、`.agents/skills.json`、`.agents/mcp_config.json` 和 `.codex/config.toml` 可能包含本地路径或服务地址。SkillPeg 会保留各项目已有的 Git 忽略规则。请勿在服务地址里填写凭据。
 
@@ -120,7 +121,7 @@ node dist/skillpeg.cjs setup --zsh --apply
 
 前两条命令安装依赖、构建 CLI、检查 TypeScript 类型，并在临时用户目录和本地 Git 仓库中运行测试。补全测试需要 Zsh 和 jq。后两条命令用于预览和安装当前源码目录的入口，无需从 GitHub 拉取代码。
 
-CLI 入口在 [src/cli.ts](src/cli.ts)。修改 `src/` 中的 TypeScript 后，运行 `npm run build` 重新生成 `dist/skillpeg.cjs`。依赖变动时同步提交锁文件。Git 会忽略 `node_modules/` 和 `dist/`。分发包内的 JavaScript 启动脚本无需预装项目依赖，`npx` 和 `pnpx` 可直接运行它来完成构建。
+CLI 入口在 [src/cli.ts](src/cli.ts)。修改 `src/` 中的 TypeScript 后，运行 `npm run build` 重新生成 `dist/` 并与源码一并提交。Git 会忽略 `node_modules/`；终端用户直接运行预构建产物，无需在本地安装开发依赖。
 
 ## 许可证
 
