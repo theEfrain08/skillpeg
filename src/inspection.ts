@@ -77,10 +77,10 @@ export class Inspection {
   }
 }
 
-export function reportUpdate(registry: Registry, name: string): void {
+export function reportUpdate(registry: Registry, name: string, inspection?: Inspection): void {
   const paths = users(registry, name)
   if (!paths.length) return
-  const issues = new Inspection(registry).issues(paths, name)
+  const issues = (inspection ?? new Inspection(registry)).issues(paths, name)
   console.log(`${name}  Linked projects: ${paths.length}  Client sync issues: ${issues.length}`)
   for (const issue of issues) console.log(' ', issue, 'Check the project and rerun sp link.')
 }

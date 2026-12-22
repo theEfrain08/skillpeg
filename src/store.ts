@@ -11,12 +11,12 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { visit } from 'jsonc-parser'
 
 export const home = realpathSync(homedir())
 export const root = canonical(join(home, '.agents'))
+export const tempBase = canonical(tmpdir())
 export const scopes = { global: join(root, 'skills'), library: join(root, 'library') }
 export type Scope = keyof typeof scopes
 export const files = {
@@ -80,30 +80,85 @@ export function read(path: string): string | null {
 }
 
 export function parseJSON(text: string): unknown {
-  // JSON.parse alone silently accepts duplicate keys, including escaped equivalents.
-  const keys: Set<string>[] = []
-  visit(text, {
-    onObjectBegin() {
-      keys.push(new Set())
-    },
-    onObjectProperty(key) {
-      const current = keys.at(-1)!
-      ensure(!current.has(key), 'Duplicate keys in a JSON object.')
-      current.add(key)
-    },
-    onObjectEnd() {
-      keys.pop()
-    },
-    onLiteralValue(value) {
-      if (typeof value === 'number') {
-        ensure(
-          Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value)),
-          'A JSON number cannot be represented safely. Keeping the original file.',
-        )
+  // JSON.parse alone silently accepts duplicate keys, including escaped equivalents, and unsafe integers.
+  const value = JSON.parse(text)
+  const stack: { kind: 'obj' | 'arr'; expectKey: boolean; keys?: Set<string> }[] = []
+  let i = 0
+  const n = text.length
+  while (i < n) {
+    const ch = text.charCodeAt(i)
+    if (ch <= 32) {
+      i++
+      continue
+    }
+    if (ch === 123) {
+      // '{'
+      stack.push({ kind: 'obj', expectKey: true, keys: new Set() })
+      i++
+    } else if (ch === 125) {
+      // '}'
+      stack.pop()
+      const top = stack.at(-1)
+      if (top?.kind === 'obj') top.expectKey = false
+      i++
+    } else if (ch === 91) {
+      // '['
+      stack.push({ kind: 'arr', expectKey: false })
+      i++
+    } else if (ch === 93) {
+      // ']'
+      stack.pop()
+      const top = stack.at(-1)
+      if (top?.kind === 'obj') top.expectKey = false
+      i++
+    } else if (ch === 44) {
+      // ','
+      const top = stack.at(-1)
+      if (top?.kind === 'obj') top.expectKey = true
+      i++
+    } else if (ch === 58) {
+      // ':'
+      const top = stack.at(-1)
+      if (top?.kind === 'obj') top.expectKey = false
+      i++
+    } else if (ch === 34) {
+      // '"'
+      const start = i++
+      let escaped = false
+      while (i < n) {
+        const c = text.charCodeAt(i++)
+        if (c === 92) {
+          escaped = true
+          i++
+        } else if (c === 34) break
       }
-    },
-  })
-  return JSON.parse(text)
+      const top = stack.at(-1)
+      if (top?.kind === 'obj' && top.expectKey) {
+        const key = escaped ? (JSON.parse(text.slice(start, i)) as string) : text.slice(start + 1, i - 1)
+        ensure(!top.keys!.has(key), 'Duplicate keys in a JSON object.')
+        top.keys!.add(key)
+      }
+    } else if (ch === 45 || (ch >= 48 && ch <= 57)) {
+      const start = i++
+      while (i < n) {
+        const c = text.charCodeAt(i)
+        if ((c >= 48 && c <= 57) || c === 46 || c === 101 || c === 69 || c === 43 || c === 45) i++
+        else break
+      }
+      const raw = text.slice(start, i)
+      const num = Number(raw)
+      ensure(
+        Number.isFinite(num) &&
+          (!Number.isInteger(num) ||
+            (Number.isSafeInteger(num) &&
+              (!/^-?\d+$/.test(raw) || raw === '-0' || String(num) === raw))),
+        'A JSON number cannot be represented safely. Keeping the original file.',
+      )
+    } else {
+      i++
+    }
+  }
+  return value
 }
 
 export function objectFile(path: string, raw = read(path)): Record<string, unknown> {

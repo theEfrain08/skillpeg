@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // This file is the entire npx/pnpx entry point. It runs without a build step in disposable caches.
 import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -14,16 +14,79 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !ke
 const info = (path) => lstatSync(path, { throwIfNoEntry: false })
 
 /** @param {string} cwd @param {string[]} args */
-function git(cwd, ...args) {
+function gitRaw(cwd, ...args) {
   return execFileSync(
     'git',
     ['--no-optional-locks', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
     { cwd, env, encoding: 'utf8', timeout: 180_000 },
-  ).trim()
+  )
 }
 
-/** @param {string} repo */
-function check(repo) {
+/** @param {string} cwd @param {string[]} args */
+function git(cwd, ...args) {
+  return gitRaw(cwd, ...args).trim()
+}
+
+function canUseSmartHttp() {
+  for (const key of ['https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY', 'all_proxy', 'ALL_PROXY']) {
+    if (process.env[key]) return false
+  }
+  const configs = [
+    join(home, '.gitconfig'),
+    join(process.env.XDG_CONFIG_HOME || join(home, '.config'), 'git/config'),
+  ]
+  for (const file of configs) {
+    if (!info(file)?.isFile()) continue
+    try {
+      const text = readFileSync(file, 'utf8')
+      if (/\b(insteadOf|protocol|proxy|sslCAInfo|sslVerify|extraHeader|http\.)/i.test(text)) return false
+    } catch {
+      return false
+    }
+  }
+  return true
+}
+
+/** @returns {Promise<string>} */
+async function upstreamMain() {
+  if (canUseSmartHttp()) {
+    try {
+      /** @param {string} line */
+      const pkt = (line) => {
+        const b = Buffer.from(line, 'utf8')
+        return Buffer.concat([Buffer.from((b.length + 4).toString(16).padStart(4, '0'), 'ascii'), b])
+      }
+      const body = Buffer.concat([
+        pkt('command=ls-refs\n'),
+        pkt('agent=skillpeg/0.1\n'),
+        Buffer.from('0001', 'ascii'),
+        pkt(`ref-prefix ${branch}\n`),
+        Buffer.from('0000', 'ascii'),
+      ])
+      const res = await fetch(`${upstream}/git-upload-pack`, {
+        method: 'POST',
+        headers: {
+          'Git-Protocol': 'version=2',
+          'Content-Type': 'application/x-git-upload-pack-request',
+          'User-Agent': 'git/2.54.0',
+        },
+        body: new Uint8Array(body),
+        signal: AbortSignal.timeout(30_000),
+      })
+      if (res.status === 200) {
+        const text = await res.text()
+        const match = text.match(/([a-f0-9]{40}) refs\/heads\/main\b/)
+        if (match) return match[1]
+      }
+    } catch {
+      // Fall back to git ls-remote.
+    }
+  }
+  return git(home, 'ls-remote', '--exit-code', upstream, branch).split(/\s/)[0]
+}
+
+/** @param {string} repo @param {boolean} allowMissingDist */
+function check(repo, allowMissingDist = false) {
   if (!existsSync(join(repo, '.git')) || git(repo, 'rev-parse', '--show-toplevel') !== repo) {
     throw new Error(`Expected a SkillPeg checkout at ${repo}`)
   }
@@ -36,7 +99,12 @@ function check(repo) {
   if (git(repo, 'rev-parse', '--symbolic-full-name', 'HEAD') !== branch) {
     throw new Error('Switch the manager checkout to main before updating.')
   }
-  if (git(repo, 'status', '--porcelain', '--untracked-files=normal')) {
+  const dirty = gitRaw(repo, 'status', '--porcelain', '--untracked-files=normal')
+    .replace(/\r?\n$/, '')
+    .split('\n')
+    .filter(Boolean)
+    .filter((line) => !(allowMissingDist && /^ D dist\/.+\.cjs$/.test(line)))
+  if (dirty.length) {
     throw new Error(`Local changes in ${repo}. Commit or stash them before updating.`)
   }
   for (const dir of ['node_modules', 'dist']) {
@@ -65,7 +133,7 @@ function destination(directory) {
   return info(path) ? realpathSync(path) : path
 }
 
-function run() {
+async function run() {
   const { values } = parseArgs({
     options: {
       dir: { type: 'string' },
@@ -81,48 +149,53 @@ function run() {
   const [major, minor] = process.versions.node.split('.').map(Number)
   if (major < 22 || (major === 22 && minor < 18)) throw new Error('Use Node.js 22.18 or newer.')
   let repo = destination(values.dir)
-  const origin = info(repo) && check(repo)
+  const origin = info(repo) && check(repo, true)
   const current = origin && git(repo, 'rev-parse', 'HEAD')
-  const target = git(home, 'ls-remote', '--exit-code', upstream, branch).split(/\s/)[0]
+  const target = await upstreamMain()
   if (!/^[a-f0-9]{40}$/.test(target)) throw new Error('Could not verify upstream main.')
   console.log('Checkout:', repo)
   console.log('Current:', current || 'not installed')
   console.log('Upstream main:', target)
-  console.log(
-    'Build the CLI with locked dependencies and install links' + (values.zsh ? ' including Oh My Zsh' : ''),
-  )
+  console.log('Install prebuilt CLI and links' + (values.zsh ? ' including Oh My Zsh' : ''))
   if (values.preview) {
     console.log('Preview only. The checkout and installed links are unchanged.')
     return
   }
   if (!origin) {
     mkdirSync(dirname(repo), { recursive: true })
-    git(home, 'clone', '--branch', 'main', '--single-branch', upstream, repo)
+    git(home, 'clone', '--depth=1', '--branch', 'main', '--single-branch', upstream, repo)
     repo = realpathSync(repo)
-  } else if (current !== target) {
-    git(repo, 'fetch', '--no-tags', upstream, branch + ':refs/remotes/origin/main')
-    if (git(repo, 'rev-parse', 'FETCH_HEAD') !== target)
-      throw new Error('Upstream changed. Retry the update.')
-    if (git(repo, 'merge-base', 'HEAD', target) !== current) {
-      throw new Error('Local commits prevent a fast-forward. Reconcile main manually.')
+  } else {
+    if (!existsSync(join(repo, 'dist/skillpeg.cjs'))) {
+      git(repo, 'checkout', 'HEAD', '--', 'dist')
     }
-    check(repo)
-    git(repo, 'merge', '--ff-only', '--no-overwrite-ignore', target)
+    if (current !== target) {
+      git(repo, 'fetch', '--no-tags', upstream, branch + ':refs/remotes/origin/main')
+      if (git(repo, 'rev-parse', 'FETCH_HEAD') !== target)
+        throw new Error('Upstream changed. Retry the update.')
+      if (git(repo, 'merge-base', 'HEAD', target) !== current) {
+        throw new Error('Local commits prevent a fast-forward. Reconcile main manually.')
+      }
+      check(repo)
+      git(repo, 'merge', '--ff-only', '--no-overwrite-ignore', target)
+    }
   }
   if (git(repo, 'rev-parse', 'HEAD') !== target) throw new Error('Checkout changed. Retry the update.')
   check(repo)
   if (origin && /\/oh-my-skills(\.git)?$/i.test(origin)) {
     git(repo, 'remote', 'set-url', 'origin', origin.replace(/oh-my-skills/i, 'skillpeg'))
   }
-  // Prefer the system npm even when the launcher itself was run with pnpx.
   /** @type {import('node:child_process').ExecFileSyncOptions} */
   const options = { cwd: repo, env, stdio: 'inherit' }
-  execFileSync(
-    'npm',
-    ['ci', '--ignore-scripts', '--include=dev', '--no-audit', '--no-fund', '--prefer-offline'],
-    options,
-  )
-  execFileSync('npm', ['run', 'build'], options)
+  if (!existsSync(join(repo, 'dist/skillpeg.cjs'))) {
+    // Legacy checkouts without tracked prebuilt artifacts still fall back safely.
+    execFileSync(
+      'npm',
+      ['ci', '--ignore-scripts', '--include=dev', '--no-audit', '--no-fund', '--prefer-offline'],
+      options,
+    )
+    execFileSync('npm', ['run', 'build'], options)
+  }
   execFileSync(
     process.execPath,
     ['dist/skillpeg.cjs', 'setup', '--apply', ...(values.zsh ? ['--zsh'] : [])],
@@ -130,9 +203,7 @@ function run() {
   )
 }
 
-try {
-  run()
-} catch (error) {
+run().catch((error) => {
   console.error('Setup failed:', error instanceof Error ? error.message : String(error))
   process.exitCode = 1
-}
+})

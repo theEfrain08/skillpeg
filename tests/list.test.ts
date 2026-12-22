@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import test from 'node:test'
-import width from 'string-width'
+import { stringWidth as width } from '../src/list.ts'
 import { fixture, json, policy, text, write } from './fixture.ts'
 
 function fits(output: string, columns: number): void {

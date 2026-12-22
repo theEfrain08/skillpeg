@@ -57,7 +57,7 @@ export function setup({ apply, zsh }: { apply?: boolean; zsh?: boolean }): void 
   const skill = join(scopes.global, 'skillpeg')
   const oldSkill = join(scopes.global, 'oh-my-skills')
   const plan = new Plan()
-  const required = ['SKILL.md', 'agents/openai.yaml', 'dist/skillpeg.cjs']
+  const required = ['SKILL.md', 'agents/openai.yaml', 'dist/skillpeg.cjs', 'dist/yaml.cjs', 'dist/toml.cjs']
   for (const file of [...required, ...completions.map((name) => join('completions', name))]) {
     ensure(present(join(repo, file))?.isFile(), `Incomplete SkillPeg checkout. Check ${file}.`)
   }

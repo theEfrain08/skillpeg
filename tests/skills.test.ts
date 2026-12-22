@@ -262,14 +262,17 @@ test('missing and unsafe skill directories fail checks and are never overwritten
   assert.ok(existsSync(join(f.source, 'SKILL.md')))
 })
 
-test('a live lock blocks the CLI and a stale lock is recovered', (t) => {
+test('a live lock allows concurrent reads, blocks writes, and a stale lock is recovered', (t) => {
   const f = fixture(t)
   const lock = join(f.root, '.skillpeg.lock')
   symlinkSync('pid-' + process.pid, lock)
-  assert.match(f.fail('ls'), /Another SkillPeg/)
+  // Read-only commands never acquire or block on the write lock.
+  assert.match(f.cli('ls'), /checks passed/)
+  assert.match(f.cli('ovs'), /\{\}/)
+  assert.match(f.fail('rm', 'demo', '--apply'), /Another SkillPeg/)
   unlinkSync(lock)
   symlinkSync('pid-2147483647', lock)
-  assert.match(f.cli('ls'), /checks passed/)
+  assert.match(f.apply('ov', 'demo', '--set', display, 'Recovered'), /Applied overrides/)
 })
 
 test('update requires exactly one target and validates the complete batch before changing files', (t) => {

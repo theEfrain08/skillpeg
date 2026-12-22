@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -41,7 +42,7 @@ export function write(path: string, value: unknown): void {
   writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value, null, 2))
 }
 
-export function sandbox(t: TestContext) {
+export function sandbox(t: TestContext, initSource = true) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'skillpeg-test-')))
   t.after(() => {
     try {
@@ -104,13 +105,77 @@ export function sandbox(t: TestContext) {
     git(source, 'commit', '-qm', label)
     return git(source, 'rev-parse', 'HEAD')
   }
-  git(source, 'init', '-qb', 'main')
+  if (initSource) git(source, 'init', '-qb', 'main')
   return { base, home, env, root, source, git, run, commit }
 }
 
+type Template = { base: string; first: string; second: string }
+const templates = new Map<boolean, Template>()
+
+function getTemplate(library: boolean): Template {
+  const cached = templates.get(library)
+  if (cached) return cached
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'skillpeg-tpl-')))
+  process.once('exit', () => rmSync(base, { recursive: true, force: true }))
+  const home = join(base, 'home')
+  const root = join(home, '.agents')
+  const source = join(base, 'remote')
+  const project = join(base, 'project')
+  mkdirSync(home)
+  mkdirSync(source)
+  mkdirSync(project)
+  const env: NodeJS.ProcessEnv = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))),
+    HOME: home,
+    XDG_CONFIG_HOME: home,
+    XDG_CACHE_HOME: join(home, '.cache'),
+    NO_COLOR: '1',
+    COLUMNS: '100',
+    GIT_TERMINAL_PROMPT: '0',
+  }
+  write(
+    join(home, '.gitconfig'),
+    `[url "${pathToFileURL(source).href}"]
+  insteadOf = https://github.com/example/demo.git
+  insteadOf = ${remote}
+[protocol]
+  allow = never
+[protocol "file"]
+  allow = always
+[user]
+  name = Test
+  email = test@example.invalid
+`,
+  )
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
+  git(source, 'init', '-qb', 'main')
+  git(project, 'init', '-qb', 'main')
+  write(join(root, 'skills.json'), '{}')
+  write(join(root, 'overrides.json'), '{}')
+  write(join(source, 'SKILL.md'), skillText('demo'))
+  git(source, 'add', '.')
+  git(source, 'commit', '-qm', 'first')
+  const first = git(source, 'rev-parse', 'HEAD')
+  write(join(source, 'agents/openai.yaml'), upstream)
+  git(source, 'add', '.')
+  git(source, 'commit', '-qm', 'second')
+  const second = git(source, 'rev-parse', 'HEAD')
+  const installed = spawnSync(
+    executable,
+    ['install', 'example/demo', '.', ...(library ? ['--library'] : []), '--apply', first],
+    { cwd: project, env, encoding: 'utf8', timeout: 60_000 },
+  )
+  assert.equal(installed.status, 0, installed.stderr + installed.stdout)
+  const tpl = { base, first, second }
+  templates.set(library, tpl)
+  return tpl
+}
+
 export function fixture(t: TestContext, library = false) {
-  const base = sandbox(t)
-  const { root, home, source, git, run, commit } = base
+  const tpl = getTemplate(library)
+  const base = sandbox(t, false)
+  const { root, home, source, run, commit } = base
   const registry = join(root, 'skills.json')
   const prefs = join(root, 'overrides.json')
   const records = join(root, 'projects.json')
@@ -140,15 +205,11 @@ export function fixture(t: TestContext, library = false) {
     write(desktop, data)
     return data
   }
-  mkdirSync(project)
+  cpSync(join(tpl.base, 'remote'), source, { recursive: true })
+  cpSync(join(tpl.base, 'project'), project, { recursive: true })
+  cpSync(join(tpl.base, 'home/.agents'), root, { recursive: true })
   mkdirSync(other)
-  git(project, 'init', '-qb', 'main')
-  write(registry, '{}')
-  write(prefs, '{}')
-  write(join(source, 'SKILL.md'), skillText('demo'))
-  const first = commit('first')
-  write(join(source, 'agents/openai.yaml'), upstream)
-  const second = commit('second')
+  const { first, second } = tpl
   const cli = (...args: string[]) => run(project, 0, executable, ...args)
   const fail = (...args: string[]) => run(project, 1, executable, ...args)
   const apply = (...args: string[]) => cli(...args, '--apply')
@@ -157,7 +218,6 @@ export function fixture(t: TestContext, library = false) {
     write(join(source, 'extra/SKILL.md'), skillText('extra'))
     cli('i', 'example/demo', 'extra', '--library', '--apply', commit('extra'))
   }
-  cli('install', 'example/demo', '.', ...(library ? ['--library'] : []), '--apply', first)
   return {
     ...base,
     registry,

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { getStaticTOMLValue, parseTOML } from 'toml-eslint-parser'
+import { loadToml } from './lazy-toml.ts'
 import { type Plan } from './plan.ts'
 import { type Client, type Project, clients } from './projects.ts'
 import {
@@ -78,23 +78,28 @@ function parseClient(client: Client, raw: string | null): Config {
   let doc: unknown
   if (client === 'codex') {
     const text = raw ?? ''
-    try {
-      const ast = parseTOML(text)
-      doc = getStaticTOMLValue(ast)
-      const sections = ast.body[0].body.filter((node) => node.type === 'TOMLTable')
-      for (const [i, table] of sections.entries()) {
-        const [section, name] = table.resolvedKey
-        if (section !== key || table.resolvedKey.length !== 2 || typeof name !== 'string') continue
-        const start = table.range[0]
-        const end = sections[i + 1]?.range[0] ?? text.length
-        const block = text.slice(start, end)
-        const [header, ...lines] = block.split('\n')
-        const comment = header.indexOf('#')
-        const body = (comment < 0 ? '' : header.slice(comment)) + '\n' + lines.join('\n').trimEnd()
-        tables.set(name, { start, end, hash: digest(body) })
+    if (!text.trim()) {
+      doc = {}
+    } else {
+      try {
+        const { getStaticTOMLValue, parseTOML } = loadToml()
+        const ast = parseTOML(text)
+        doc = getStaticTOMLValue(ast)
+        const sections = ast.body[0].body.filter((node) => node.type === 'TOMLTable')
+        for (const [i, table] of sections.entries()) {
+          const [section, name] = table.resolvedKey
+          if (section !== key || table.resolvedKey.length !== 2 || typeof name !== 'string') continue
+          const start = table.range[0]
+          const end = sections[i + 1]?.range[0] ?? text.length
+          const block = text.slice(start, end)
+          const [header, ...lines] = block.split('\n')
+          const comment = header.indexOf('#')
+          const body = (comment < 0 ? '' : header.slice(comment)) + '\n' + lines.join('\n').trimEnd()
+          tables.set(name, { start, end, hash: digest(body) })
+        }
+      } catch {
+        throw new Error('Could not parse Codex TOML.')
       }
-    } catch {
-      throw new Error('Could not parse Codex TOML.')
     }
   } else doc = objectFile(file, raw)
   ensure(isObject(doc), `${file} must be a mapping.`)

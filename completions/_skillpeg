@@ -55,14 +55,17 @@ else
     check) specs+=('*:Skill:->skills') ;;
     install)
       specs+=('1:GitHub repository OWNER/REPO:->hint' '2:skill path in the repository:->hint'
-              '--library[Install on demand]' '--ref=[Select upstream version]:branch, tag, or commit:(HEAD)' "$commit") ;;
+              '--library[Install on demand]' '--ref=[Select upstream version]:branch, tag, or commit:(HEAD)'
+              '--full-diff[Print complete diff without folding]' "$commit") ;;
     update)
       specs+=('(1)--all[Update all managed skills]' '(--all)1:Skill:->skills'
+              '--full-diff[Print complete diff without folding]'
               '--apply=[Apply previewed updates]:commit hash or list of skill revisions:') ;;
     remove) specs+=('1:Skill:->skills' "$apply") ;;
     overrides) specs+=('1:Skill:->preferences') ;;
     override)
       specs+=('1:Skill:->preferences' "$apply"
+              '--full-diff[Print complete diff without folding]'
               "(--clear)*--set[Set an override]:field:$fields:value:->value"
               "(--clear)*--unset=[Reset a field]:field:$fields"
               '(--set --unset)--clear[Clear all overrides]') ;;

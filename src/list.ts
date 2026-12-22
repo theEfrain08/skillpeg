@@ -1,12 +1,51 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import width from 'string-width'
+import { loadStatCache, saveStatCache } from './cache.ts'
 import { fetchMany, remoteTree } from './git.ts'
 import { Inspection, projectRows } from './inspection.ts'
 import { type Preferences, settingsHash, trigger } from './overrides.ts'
 import { projectRoot, registered, users } from './projects.ts'
-import { type Skills, labels, location, status } from './skills.ts'
+import { type Skills, inspectLocalSkill, labels } from './skills.ts'
 import { type Scope, ensure, message, scopes } from './store.ts'
+
+const ANSI = /\x1b\[[0-9;]*m/g
+const ASCII_PRINTABLE = /^[\x20-\x7e]*$/
+const EMOJI = /\p{Extended_Pictographic}/u
+const COMBINING_ONLY = /^(?:\p{Mark}|\u200d|\ufe0e|\ufe0f)+$/u
+let cachedSegmenter: Intl.Segmenter | undefined
+const getSegmenter = () => (cachedSegmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' }))
+
+function isWideCodePoint(cp: number): boolean {
+  return (
+    cp >= 0x1100 &&
+    (cp <= 0x115f ||
+      cp === 0x2329 ||
+      cp === 0x232a ||
+      (cp >= 0x2e80 && cp <= 0x303e) ||
+      (cp >= 0x3040 && cp <= 0xa4cf) ||
+      (cp >= 0xac00 && cp <= 0xd7a3) ||
+      (cp >= 0xf900 && cp <= 0xfaff) ||
+      (cp >= 0xfe10 && cp <= 0xfe19) ||
+      (cp >= 0xfe30 && cp <= 0xfe6f) ||
+      (cp >= 0xff01 && cp <= 0xff60) ||
+      (cp >= 0xffe0 && cp <= 0xffe6) ||
+      (cp >= 0x20000 && cp <= 0x3fffd))
+  )
+}
+
+export function stringWidth(text: string): number {
+  const plain = text.includes('\x1b') ? text.replace(ANSI, '') : text
+  if (!plain) return 0
+  if (ASCII_PRINTABLE.test(plain)) return plain.length
+  let total = 0
+  for (const { segment } of getSegmenter().segment(plain)) {
+    const cp = segment.codePointAt(0)!
+    if (cp < 0x20 || (cp >= 0x7f && cp < 0xa0) || COMBINING_ONLY.test(segment)) continue
+    if ((EMOJI.test(segment) && !segment.includes('\ufe0e')) || isWideCodePoint(cp)) total += 2
+    else total += 1
+  }
+  return total
+}
 
 type Item = {
   name: string
@@ -20,19 +59,19 @@ type Item = {
 }
 
 export function wrap(text: string, limit: number): string[] {
-  if (width(text) <= limit) return text ? [text] : []
+  if (stringWidth(text) <= limit) return text ? [text] : []
   const lines: string[] = []
   let line = ''
   const separator = [' · ', ' '].find((s) => text.includes(s))
-  const parts = separator ? text.split(separator) : [...text]
+  const parts = separator ? text.split(separator) : [...getSegmenter().segment(text)].map((s) => s.segment)
   for (const part of parts) {
     const candidate = line ? line + (separator ?? '') + part : part
-    if (line && width(candidate) > limit) {
+    if (line && stringWidth(candidate) > limit) {
       lines.push(...wrap(line.trimEnd(), limit))
       line = part
     } else line = candidate
   }
-  if (line && separator && width(line) > limit && line !== text) lines.push(...wrap(line, limit))
+  if (line && separator && stringWidth(line) > limit && line !== text) lines.push(...wrap(line, limit))
   else if (line) lines.push(line)
   return lines
 }
@@ -59,7 +98,7 @@ class Listing {
       parts.push(`${available} available`, `${total - available - errors} up to date`)
       if (errors) parts.push(`${errors} unverified`)
     }
-    if (width(parts.join('  ·  ')) <= this.columns) {
+    if (stringWidth(parts.join('  ·  ')) <= this.columns) {
       parts[1] = this.style(parts[1], failed ? '33' : '32')
       console.log(parts.join('  ·  '))
     } else for (const part of parts) this.detail(part, '', '')
@@ -78,9 +117,9 @@ class Listing {
       item.notes ?? '',
       item.update ?? '',
     ])
-    const sizes = rows[0].map((_, i) => Math.max(...rows.map((row) => width(row[i]))))
+    const sizes = rows[0].map((_, i) => Math.max(...rows.map((row) => stringWidth(row[i]))))
     const start = sizes.reduce((total, size) => total + (size ? size + 2 : 0), 0)
-    const inline = start + 2 + Math.max(...items.map((item) => width(item.source ?? ''))) <= this.columns
+    const inline = start + 2 + Math.max(...items.map((item) => stringWidth(item.source ?? ''))) <= this.columns
     for (const [index, row] of rows.entries()) {
       const item = items[index]
       if (start > this.columns) {
@@ -91,7 +130,7 @@ class Listing {
         const colors = ['1', item.label === 'Manual' ? '33' : '', '', '36', statusCode]
         let line = '  '
         for (const [i, text] of row.entries()) {
-          if (sizes[i]) line += this.style(text, colors[i]) + ' '.repeat(sizes[i] - width(text) + 2)
+          if (sizes[i]) line += this.style(text, colors[i]) + ' '.repeat(sizes[i] - stringWidth(text) + 2)
         }
         if (inline && item.source) line += this.style(item.source, '2')
         console.log(line.trimEnd())
@@ -111,24 +150,52 @@ export async function inventory(
   project?: string,
 ): Promise<void> {
   const registry = registered()
-  const inspection = new Inspection(registry)
   let names = check?.length ? check : Object.keys(data).sort()
   const missing = names.filter((n) => !data[n])
   ensure(!missing.length, 'Unregistered skills: ' + missing.sort().join(', '))
   if (project !== undefined) names = names.filter((n) => data[n].scope !== 'library')
+  const needsInspection = names.some((n) => data[n].scope === 'library')
+  const inspection = needsInspection ? new Inspection(registry) : undefined
   const source =
     check &&
     (await fetchMany(
       work,
-      names.map((n) => ({ repo: data[n].repository, ref: 'HEAD' })),
+      names.map((n) => ({
+        repo: data[n].repository,
+        ref: 'HEAD',
+        paths: [data[n].path],
+        knownCommit: data[n].commit,
+      })),
     ))
+
+  // Resolve upstream trees in parallel while computing local stat-cached statuses.
+  const remoteResults = source
+    ? await Promise.all(
+        names.map(async (name) => {
+          const skill = data[name]
+          try {
+            const upstream = source(skill.repository, 'HEAD')
+            const tree = await remoteTree(upstream, skill.path, work)
+            return { ok: true as const, commit: upstream.commit, tree }
+          } catch (error) {
+            return { ok: false as const, error: message(error).replace(/\s+/g, ' ') }
+          }
+        }),
+      )
+    : undefined
+
+  const statCache = loadStatCache()
+  let statDirty = false
   const sections: Record<Scope, Item[]> = { global: [], library: [] }
   let failed = 0,
     errors = 0,
     available = 0
-  for (const name of names) {
+
+  for (let idx = 0; idx < names.length; idx++) {
+    const name = names[idx]
     const skill = data[name]
-    const local = status(name, skill)
+    const { local, policy, dirty } = inspectLocalSkill(name, skill, statCache, trigger)
+    if (dirty) statDirty = true
     const warnings: string[] = []
     if (local !== 'Verified') {
       failed++
@@ -136,7 +203,7 @@ export async function inventory(
     }
     const item: Item = {
       name,
-      label: local === 'Verified' ? trigger(location(name, skill)) : 'Unknown policy',
+      label: local === 'Verified' ? policy : 'Unknown policy',
       warnings,
       source: `${skill.repository} @${skill.commit.slice(0, 12)}`,
     }
@@ -145,26 +212,28 @@ export async function inventory(
     if (skill.scope === 'library') {
       const paths = users(registry, name)
       item.links = paths.length ? `Linked: ${paths.length}` : 'Unlinked'
-      const issues = inspection.issues(paths, name)
+      const issues = inspection!.issues(paths, name)
       if (issues.length) warnings.push(`Client sync issues: ${issues.length}`, ...issues)
     }
-    if (source) {
-      try {
-        const upstream = source(skill.repository, 'HEAD')
-        if ((await remoteTree(upstream, skill.path)) === skill.tree) item.update = 'Up to date'
+    if (remoteResults) {
+      const res = remoteResults[idx]
+      if (res.ok) {
+        if (res.tree === skill.tree) item.update = 'Up to date'
         else {
           item.update = 'Available'
-          item.target = upstream.commit
+          item.target = res.commit
           available++
         }
-      } catch (error) {
+      } else {
         item.update = 'Unverified'
-        warnings.push(message(error).replace(/\s+/g, ' '))
+        warnings.push(res.error)
         errors++
       }
     }
     sections[skill.scope ?? 'global'].push(item)
   }
+  if (statDirty) saveStatCache(statCache)
+
   const view = new Listing()
   view.summary(names.length, failed, check ? available : undefined, errors)
   for (const scope of ['global', 'library'] as const) {

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { type SkillStatRecord, type StatFile, verifyStatSnapshot } from './cache.ts'
 import {
   type Scope,
   digestPattern,
@@ -94,20 +95,88 @@ function objectId(kind: string, data: Buffer): Buffer {
 
 // Reproduce Git's byte order and executable bits without touching an index or running filters.
 export function treeId(folder: string): string {
-  ensure(present(folder)?.isDirectory(), `Missing or unsafe directory: ${folder}`)
-  const entries = readdirSync(folder, { encoding: 'buffer' }).map((name) => {
-    const file = join(folder, utf8(name))
-    const info = lstatSync(file)
-    ensure(!info.isSymbolicLink() && name.toString().toLowerCase() !== '.git', `Unsafe file path: ${file}`)
-    const dir = info.isDirectory()
-    ensure(dir || info.isFile(), `Unsupported special file: ${file}`)
-    const key = dir ? Buffer.concat([name, Buffer.from('/')]) : name
-    const mode = dir ? '40000' : info.mode & 0o111 ? '100755' : '100644'
-    const oid = dir ? Buffer.from(treeId(file), 'hex') : objectId('blob', readFileSync(file))
-    return { key, data: Buffer.concat([Buffer.from(mode + ' '), name, Buffer.from([0]), oid]) }
-  })
-  entries.sort((a, b) => a.key.compare(b.key))
-  return objectId('tree', Buffer.concat(entries.map((e) => e.data))).toString('hex')
+  return treeAndStats(folder).tree
+}
+
+export function treeAndStats(folder: string): { tree: string; entries: StatFile[] } {
+  const stats: StatFile[] = []
+  function walk(dir: string, prefix: string): string {
+    ensure(present(dir)?.isDirectory(), `Missing or unsafe directory: ${dir}`)
+    const entries = readdirSync(dir, { encoding: 'buffer' }).map((nameBuf) => {
+      const nameStr = utf8(nameBuf)
+      const file = join(dir, nameStr)
+      const info = lstatSync(file, { bigint: true })
+      ensure(!info.isSymbolicLink() && nameBuf.toString().toLowerCase() !== '.git', `Unsafe file path: ${file}`)
+      const isDir = info.isDirectory()
+      ensure(isDir || info.isFile(), `Unsupported special file: ${file}`)
+      const rel = prefix ? `${prefix}/${nameStr}` : nameStr
+      const key = isDir ? Buffer.concat([nameBuf, Buffer.from('/')]) : nameBuf
+      const exec = Number(info.mode) & 0o111 ? true : false
+      const mode = isDir ? '40000' : exec ? '100755' : '100644'
+      let oid: Buffer
+      if (isDir) {
+        oid = Buffer.from(walk(file, rel), 'hex')
+      } else {
+        const raw = readFileSync(file)
+        oid = objectId('blob', raw)
+        stats.push({
+          rel,
+          mode: exec ? 0o755 : 0o644,
+          size: Number(info.size),
+          ino: info.ino.toString(),
+          dev: info.dev.toString(),
+          mtimeNs: info.mtimeNs.toString(),
+          ctimeNs: info.ctimeNs.toString(),
+          oid: oid.toString('hex'),
+        })
+      }
+      return { key, data: Buffer.concat([Buffer.from(mode + ' '), nameBuf, Buffer.from([0]), oid]) }
+    })
+    entries.sort((a, b) => a.key.compare(b.key))
+    return objectId('tree', Buffer.concat(entries.map((e) => e.data))).toString('hex')
+  }
+  const tree = walk(folder, '')
+  stats.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
+  return { tree, entries: stats }
+}
+
+// Fast read-only inspection backed by Git-index-style stat-cache (dev, ino, mode, size, mtimeNs, ctimeNs + 1s racy window).
+export function inspectLocalSkill(
+  name: string,
+  skill: Skill,
+  statCache: Record<string, SkillStatRecord>,
+  resolveTrigger: (folder: string) => string,
+): { local: string; policy: string; dirty: boolean } {
+  const path = location(name, skill)
+  if (!present(path)) return { local: 'Missing directory', policy: 'Unknown policy', dirty: false }
+  const cached = statCache[path]
+  if (cached && verifyStatSnapshot(path, cached)) {
+    const ok = cached.hash === skill.hash && cached.name === name
+    return {
+      local: ok ? 'Verified' : 'Modified locally',
+      policy: ok ? cached.trigger : 'Unknown policy',
+      dirty: false,
+    }
+  }
+  try {
+    const { tree, entries } = treeAndStats(path)
+    const foundName = skillName(path)
+    const ok = tree === skill.hash && foundName === name
+    const policy = ok ? resolveTrigger(path) : 'Unknown policy'
+    if (ok) {
+      statCache[path] = {
+        hash: tree,
+        name: foundName,
+        trigger: policy,
+        cachedAtNs: (BigInt(Date.now()) * 1_000_000n).toString(),
+        entries,
+      }
+      return { local: 'Verified', policy, dirty: true }
+    }
+    return { local: 'Modified locally', policy: 'Unknown policy', dirty: false }
+  } catch {
+    return { local: 'Unsafe to read', policy: 'Unknown policy', dirty: false }
+  }
 }
 
 export function skillName(folder: string): string {

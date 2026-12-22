@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import {
   cpSync,
   existsSync,
@@ -38,6 +37,7 @@ function offline(t: TestContext) {
   for (const name of [
     '.gitignore',
     'bin',
+    'dist',
     'package.json',
     'package-lock.json',
     'src',
@@ -48,9 +48,6 @@ function offline(t: TestContext) {
     cpSync(join(repo, name), join(f.source, name), { recursive: true })
   }
   f.commit()
-  // Reuse the cache populated by npm ci. Neither registry nor GitHub access is required here.
-  f.env.npm_config_cache = execFileSync('npm', ['config', 'get', 'cache'], { encoding: 'utf8' }).trim()
-  f.env.npm_config_offline = 'true'
   const bootstrap = (code: number, ...args: string[]) =>
     f.run(f.home, code, process.execPath, join(f.source, 'bin/skillpeg.mjs'), ...args)
   return { ...f, bootstrap }

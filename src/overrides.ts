@@ -1,6 +1,6 @@
 import { mkdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { Document, isAlias, isMap, isNode, parse, parseDocument, Scalar, visit } from 'yaml'
+import { loadYaml } from './lazy-yaml.ts'
 import { digest, ensure, files, isObject, legacyJSON, objectFile, present, read, validName } from './store.ts'
 import { type Skill, treeId } from './skills.ts'
 
@@ -80,7 +80,9 @@ export function settingsHash(settings?: Settings): string | undefined {
 export function trigger(folder: string): string {
   try {
     const raw = read(join(folder, 'agents/openai.yaml'))
-    const doc = raw === null ? {} : (parse(raw, { maxAliasCount: 50 }) ?? {})
+    if (raw === null) return 'Auto'
+    const { parse } = loadYaml()
+    const doc = parse(raw, { maxAliasCount: 50 }) ?? {}
     if (!isObject(doc) || ('policy' in doc && !isObject(doc.policy))) return 'Unknown policy'
     return isObject(doc.policy) && doc.policy.allow_implicit_invocation === false ? 'Manual' : 'Auto'
   } catch {
@@ -89,8 +91,9 @@ export function trigger(folder: string): string {
 }
 
 export function merge(text: string, settings: Settings): string {
+  const { Document, Scalar, isAlias, isMap, isNode, parseDocument, visit } = loadYaml()
   const empty = text.split('\n').every((line) => !line.trim() || line.trimStart().startsWith('#'))
-  const doc: Document = empty ? new Document({}) : parseDocument(text)
+  const doc = empty ? new Document({}) : parseDocument(text)
   ensure(!doc.errors.length, 'Could not merge openai.yaml. No changes applied.')
   visit(doc, (_, item) => {
     ensure(
@@ -120,12 +123,13 @@ export function merge(text: string, settings: Settings): string {
 }
 
 // Only edit a staged copy. Recover the exact upstream bytes and verify the tree before each merge.
-export function render(folder: string, skill: Skill, settings: Settings): Skill {
+export function render(folder: string, skill: Skill, settings: Settings, verifiedTree?: string): Skill {
   validateSettings(settings)
   const { overrideBase: base, overrideHash: previous, ...rest } = skill
   const hash = settingsHash(settings)
   if (!hash && !base) return skill
-  ensure(treeId(folder) === skill.hash, 'Directory contents differ from the registry. Merge stopped.')
+  const currentHash = verifiedTree ?? treeId(folder)
+  ensure(currentHash === skill.hash, 'Directory contents differ from the registry. Merge stopped.')
   const agents = join(folder, 'agents')
   const path = join(agents, 'openai.yaml')
   if (base) {
@@ -133,11 +137,16 @@ export function render(folder: string, skill: Skill, settings: Settings): Skill 
       unlinkSync(path)
       if (!base.agentsDir) rmdirSync(agents)
     } else writeFileSync(path, base.yaml)
+    ensure(
+      treeId(folder) === skill.tree,
+      'The original settings do not match the upstream tree hash. Merge stopped.',
+    )
+  } else {
+    ensure(
+      currentHash === skill.tree,
+      'The original settings do not match the upstream tree hash. Merge stopped.',
+    )
   }
-  ensure(
-    treeId(folder) === skill.tree,
-    'The original settings do not match the upstream tree hash. Merge stopped.',
-  )
   const result: Skill = rest
   if (hash) {
     const original = read(path)
