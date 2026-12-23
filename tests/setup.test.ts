@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import {
+  chmodSync,
   cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readlinkSync,
   realpathSync,
   rmSync,
@@ -193,6 +195,54 @@ test('offline one-command install, self-update, repair and fast-forward', (t) =>
   assert.equal(text(prefs), '{"example": {}}')
 })
 
+test('prebuilt updates avoid dist probes and repair missing bundles in one checkout', (t) => {
+  const f = offline(t)
+  f.bootstrap(0)
+  const dist = join(f.checkout, 'dist')
+  const tools = join(f.home, 'tools')
+  const trace = join(f.home, 'trace')
+  const shim = join(tools, 'git')
+  write(shim, `#!/bin/sh
+echo "$@" >> "$HOME/trace"
+PATH="$ORIGINAL_PATH" exec git "$@"
+`)
+  chmodSync(shim, 0o755)
+  f.env.ORIGINAL_PATH = f.env.PATH
+  f.env.PATH = tools + ':' + f.env.PATH
+  const update = (...args: string[]) => {
+    write(trace, '')
+    f.bootstrap(0, ...args)
+    const calls = text(trace)
+    assert.doesNotMatch(calls, /\b(ls-files|ls-tree)\b/)
+    assert.ok(missing(join(f.checkout, 'node_modules')))
+    return calls.split('\n').filter((line) => line.includes(' checkout '))
+  }
+  assert.deepEqual(update(), [])
+  write(join(f.source, 'README.md'), 'next release')
+  f.commit()
+  assert.deepEqual(update(), [])
+
+  const yaml = join(dist, 'yaml.cjs')
+  unlinkSync(yaml)
+  assert.deepEqual(update('--preview'), [])
+  assert.ok(missing(yaml))
+  const partial = update()
+  assert.equal(partial.length, 1)
+  assert.match(partial[0], /checkout HEAD -- dist\/yaml\.cjs$/)
+  assert.equal(text(yaml), text(join(repo, 'dist/yaml.cjs')))
+
+  rmSync(dist, { recursive: true })
+  assert.equal(update().length, 1)
+  for (const name of readdirSync(join(repo, 'dist'))) {
+    assert.equal(text(join(dist, name)), text(join(repo, 'dist', name)))
+  }
+  write(yaml, 'local change')
+  unlinkSync(join(dist, 'toml.cjs'))
+  assert.match(f.bootstrap(1), /Local changes/)
+  assert.equal(text(yaml), 'local change')
+  assert.ok(missing(join(dist, 'toml.cjs')))
+})
+
 test('custom checkout, dirty worktrees, divergent commits and other branches are protected', (t) => {
   const f = offline(t)
   const path = join(f.home, 'custom checkout')
@@ -247,4 +297,87 @@ test('migrating a checkout from the old GitHub URL preserves the installed check
   assert.ok(missing(alias))
   assert.equal(text(prefs), before)
   assert.equal(f.run(f.home, 0, f.bin, '--version').trim(), json(join(repo, 'package.json')).version)
+})
+
+const backups = (checkout: string) =>
+  readdirSync(dirname(checkout)).filter((name) => name.startsWith('.skillpeg-dist-backup-'))
+
+for (const legacyBuild of ['absent', 'empty', 'custom']) {
+  test(`prebuilt migration preserves registries (legacy build: ${legacyBuild})`, (t) => {
+    const f = offline(t)
+    rmSync(join(f.source, 'dist'), { recursive: true })
+    write(join(f.source, '.gitignore'), '/dist/\n/coverage/\n')
+    const old = f.commit('legacy generated build')
+    f.git(f.home, 'clone', '--quiet', f.source, f.checkout)
+    f.git(f.checkout, 'remote', 'set-url', 'origin', 'https://github.com/theEfrain08/skillpeg.git')
+    const dist = join(f.checkout, 'dist')
+    if (legacyBuild === 'empty') mkdirSync(dist)
+    // Same size as the original febe906 bundle. A name or size match is insufficient.
+    const custom = 'x'.repeat(574209)
+    if (legacyBuild === 'custom') write(join(dist, 'skillpeg.cjs'), custom)
+    const unrelated = join(f.checkout, 'coverage/custom.txt')
+    write(unrelated, 'keep')
+    const files = ['skills.json', 'overrides.json', 'projects.json', 'mcp.json'].map((file) =>
+      join(f.root, file),
+    )
+    for (const file of files) write(file, '{}\n')
+    const before = snapshot(...files, unrelated)
+    cpSync(join(repo, 'dist'), join(f.source, 'dist'), { recursive: true })
+    write(join(f.source, '.gitignore'), '/coverage/\n')
+    const target = f.commit('prebuilt distribution')
+    assert.match(f.bootstrap(0, '--preview'), /Preview only/)
+    assert.equal(f.git(f.checkout, 'rev-parse', 'HEAD'), old)
+    assert.equal(existsSync(dist), legacyBuild !== 'absent')
+    assert.deepEqual(backups(f.checkout), [])
+    if (legacyBuild === 'custom') {
+      write(join(dist, 'custom.txt'), 'keep custom dist')
+      assert.match(f.bootstrap(1), /Legacy dist contains unexpected files/)
+      assert.equal(text(join(dist, 'custom.txt')), 'keep custom dist')
+      assert.equal(f.git(f.checkout, 'rev-parse', 'HEAD'), old)
+      unlinkSync(join(dist, 'custom.txt'))
+      symlinkSync(unrelated, join(dist, 'yaml.cjs'))
+      assert.match(f.bootstrap(1), /Legacy dist contains unexpected files/)
+      assert.equal(text(unrelated), 'keep')
+      unlinkSync(join(dist, 'yaml.cjs'))
+    }
+    const output = f.bootstrap(0)
+    if (legacyBuild === 'custom') {
+      const backup = output.match(/^Preserved legacy build: (.+)$/m)?.[1]
+      assert.ok(backup)
+      assert.equal(text(join(backup, 'skillpeg.cjs')), custom)
+      assert.equal(backups(f.checkout).length, 1)
+    } else {
+      assert.doesNotMatch(output, /Preserved legacy build/)
+      assert.deepEqual(backups(f.checkout), [])
+    }
+    assert.ok(missing(join(f.checkout, 'node_modules')))
+    assert.equal(f.git(f.checkout, 'rev-parse', 'HEAD'), target)
+    assert.deepEqual(snapshot(...files, unrelated), before)
+    assert.equal(realpathSync(f.bin), join(dist, 'skillpeg.cjs'))
+    assert.equal(realpathSync(f.fullBin), realpathSync(f.bin))
+    assert.match(f.run(f.home, 0, f.bin, 'ls'), /Manager/)
+  })
+}
+
+test('legacy build migration does not overwrite unrelated ignored files', (t) => {
+  const f = offline(t)
+  rmSync(join(f.source, 'dist'), { recursive: true })
+  write(join(f.source, '.gitignore'), '/dist/\n/coverage/\n')
+  const old = f.commit('legacy generated build')
+  f.git(f.home, 'clone', '--quiet', f.source, f.checkout)
+  f.git(f.checkout, 'remote', 'set-url', 'origin', 'https://github.com/theEfrain08/skillpeg.git')
+  const artifact = join(f.checkout, 'dist/skillpeg.cjs')
+  const unrelated = join(f.checkout, 'coverage/custom.txt')
+  write(artifact, 'old generated build')
+  write(unrelated, 'keep original')
+  cpSync(join(repo, 'dist'), join(f.source, 'dist'), { recursive: true })
+  write(join(f.source, '.gitignore'), '')
+  write(join(f.source, 'coverage/custom.txt'), 'new tracked file')
+  f.commit('prebuilt distribution plus conflicting file')
+  assert.match(f.bootstrap(1), /would be overwritten/)
+  assert.equal(f.git(f.checkout, 'rev-parse', 'HEAD'), old)
+  assert.equal(text(artifact), 'old generated build')
+  assert.deepEqual(backups(f.checkout), [])
+  assert.equal(text(unrelated), 'keep original')
+  assert.ok(missing(f.bin) && missing(f.skill))
 })
