@@ -248,3 +248,69 @@ test('migrating a checkout from the old GitHub URL preserves the installed check
   assert.equal(text(prefs), before)
   assert.equal(f.run(f.home, 0, f.bin, '--version').trim(), json(join(repo, 'package.json')).version)
 })
+
+for (const legacyBuild of [false, true]) {
+  test(`prebuilt migration preserves registries (legacy build: ${legacyBuild})`, (t) => {
+    const f = offline(t)
+    rmSync(join(f.source, 'dist'), { recursive: true })
+    write(join(f.source, '.gitignore'), '/dist/\n/coverage/\n')
+    const old = f.commit('legacy generated build')
+    f.git(f.home, 'clone', '--quiet', f.source, f.checkout)
+    f.git(f.checkout, 'remote', 'set-url', 'origin', 'https://github.com/theEfrain08/skillpeg.git')
+    const dist = join(f.checkout, 'dist')
+    if (legacyBuild) write(join(dist, 'skillpeg.cjs'), 'old generated build')
+    const unrelated = join(f.checkout, 'coverage/custom.txt')
+    write(unrelated, 'keep')
+    const files = ['skills.json', 'overrides.json', 'projects.json', 'mcp.json'].map((file) =>
+      join(f.root, file),
+    )
+    for (const file of files) write(file, '{}\n')
+    const before = snapshot(...files, unrelated)
+    cpSync(join(repo, 'dist'), join(f.source, 'dist'), { recursive: true })
+    write(join(f.source, '.gitignore'), '/coverage/\n')
+    const target = f.commit('prebuilt distribution')
+    assert.match(f.bootstrap(0, '--preview'), /Preview only/)
+    assert.equal(f.git(f.checkout, 'rev-parse', 'HEAD'), old)
+    assert.equal(existsSync(dist), legacyBuild)
+    if (legacyBuild) {
+      write(join(dist, 'custom.txt'), 'keep custom dist')
+      assert.match(f.bootstrap(1), /Legacy dist contains unexpected files/)
+      assert.equal(text(join(dist, 'custom.txt')), 'keep custom dist')
+      assert.equal(f.git(f.checkout, 'rev-parse', 'HEAD'), old)
+      unlinkSync(join(dist, 'custom.txt'))
+    }
+    const output = f.bootstrap(0)
+    if (legacyBuild) {
+      const backup = output.match(/^Preserved legacy build: (.+)$/m)?.[1]
+      assert.ok(backup)
+      assert.equal(text(join(backup, 'skillpeg.cjs')), 'old generated build')
+    }
+    assert.equal(f.git(f.checkout, 'rev-parse', 'HEAD'), target)
+    assert.deepEqual(snapshot(...files, unrelated), before)
+    assert.equal(realpathSync(f.bin), join(dist, 'skillpeg.cjs'))
+    assert.equal(realpathSync(f.fullBin), realpathSync(f.bin))
+    assert.match(f.run(f.home, 0, f.bin, 'ls'), /Manager/)
+  })
+}
+
+test('legacy build migration does not overwrite unrelated ignored files', (t) => {
+  const f = offline(t)
+  rmSync(join(f.source, 'dist'), { recursive: true })
+  write(join(f.source, '.gitignore'), '/dist/\n/coverage/\n')
+  const old = f.commit('legacy generated build')
+  f.git(f.home, 'clone', '--quiet', f.source, f.checkout)
+  f.git(f.checkout, 'remote', 'set-url', 'origin', 'https://github.com/theEfrain08/skillpeg.git')
+  const artifact = join(f.checkout, 'dist/skillpeg.cjs')
+  const unrelated = join(f.checkout, 'coverage/custom.txt')
+  write(artifact, 'old generated build')
+  write(unrelated, 'keep original')
+  cpSync(join(repo, 'dist'), join(f.source, 'dist'), { recursive: true })
+  write(join(f.source, '.gitignore'), '')
+  write(join(f.source, 'coverage/custom.txt'), 'new tracked file')
+  f.commit('prebuilt distribution plus conflicting file')
+  assert.match(f.bootstrap(1), /would be overwritten/)
+  assert.equal(f.git(f.checkout, 'rev-parse', 'HEAD'), old)
+  assert.equal(text(artifact), 'old generated build')
+  assert.equal(text(unrelated), 'keep original')
+  assert.ok(missing(f.bin) && missing(f.skill))
+})

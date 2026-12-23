@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // This file is the entire npx/pnpx entry point. It runs without a build step in disposable caches.
 import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -166,8 +166,11 @@ async function run() {
     git(home, 'clone', '--depth=1', '--branch', 'main', '--single-branch', upstream, repo)
     repo = realpathSync(repo)
   } else {
-    if (!existsSync(join(repo, 'dist/skillpeg.cjs'))) {
-      git(repo, 'checkout', 'HEAD', '--', 'dist')
+    // An older checkout generated ignored dist files, rather than tracking them.
+    // Restore only missing files that actually exist in the current revision.
+    const trackedDist = git(repo, 'ls-files', '--', 'dist').split('\n').filter(Boolean)
+    for (const path of trackedDist) {
+      if (!existsSync(join(repo, path))) git(repo, 'checkout', 'HEAD', '--', path)
     }
     if (current !== target) {
       git(repo, 'fetch', '--no-tags', upstream, branch + ':refs/remotes/origin/main')
@@ -177,7 +180,29 @@ async function run() {
         throw new Error('Local commits prevent a fast-forward. Reconcile main manually.')
       }
       check(repo)
-      git(repo, 'merge', '--ff-only', '--no-overwrite-ignore', target)
+      // Moving from a generated build to a prebuilt distribution is a one-time
+      // migration. Preserve the old artifacts outside the checkout, and never
+      // overwrite an unknown file or relax Git's protection for ignored files.
+      const dist = join(repo, 'dist')
+      if (!trackedDist.length && git(repo, 'ls-tree', '-r', '--name-only', target, '--', 'dist') && info(dist)) {
+        const generated = new Set(['skillpeg.cjs', 'toml.cjs', 'yaml.cjs'])
+        if (!info(dist)?.isDirectory() || readdirSync(dist).some((name) =>
+          !generated.has(name) || !info(join(dist, name))?.isFile() || info(join(dist, name))?.isSymbolicLink()
+        )) {
+          throw new Error('Legacy dist contains unexpected files. Move it outside the checkout to preserve it, then rerun the GitHub installer.')
+        }
+        const backup = mkdtempSync(join(dirname(repo), '.skillpeg-dist-backup-'))
+        renameSync(dist, join(backup, 'dist'))
+        console.log('Preserved legacy build:', join(backup, 'dist'))
+        try {
+          git(repo, 'merge', '--ff-only', '--no-overwrite-ignore', target)
+        } catch (error) {
+          if (!info(dist)) renameSync(join(backup, 'dist'), dist)
+          throw error
+        }
+      } else {
+        git(repo, 'merge', '--ff-only', '--no-overwrite-ignore', target)
+      }
     }
   }
   if (git(repo, 'rev-parse', 'HEAD') !== target) throw new Error('Checkout changed. Retry the update.')

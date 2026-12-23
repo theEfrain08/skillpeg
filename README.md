@@ -37,6 +37,8 @@ The installer follows the global skill link and reuses the checkout, including a
 
 Run either GitHub command above to upgrade an existing installation. The installer preserves installed skills and all four registries, removes its old `oms` command and `_oms` completion, and adds `sp` if you already enabled Oh My Zsh completion. Replace `oms` with `sp` in your scripts and open a new Zsh session. Unrelated files and links are left alone.
 
+For the one-time upgrade from a locally built CLI to the prebuilt distribution, use the GitHub installer above rather than the older checkout’s self-update. It preserves recognized legacy build files in a backup next to the checkout and prints its location. If the old `dist/` contains other files, move it outside the checkout before retrying.
+
 If Tab still uses the old completion after the upgrade, refresh the mappings in your interactive Zsh session.
 
 ```zsh
